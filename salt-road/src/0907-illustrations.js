@@ -9,17 +9,28 @@
     "The Salt Cathedral": "ch4_cathedral", "The Salt-Flayed": "ch5_flayed", "The Drowned Gate": "ch6_gate", "The Open Gate": "ch7_city",
     "The Drowning Marsh": "ch8_marsh", "The Wreck Coast": "ch9_coast", "The Three Tones": "ch10_shrines", "The Storm Spire": "ch11_spire",
     "The Drowned King": "ch12_king", "The Rains": "act2_rains", "The Dry Sea": "drysea", "The Walk Home": "epilogue", "Home Again": "home", "Morning": "home",
-    "The Water Goes Where It Was Given": "ending",
+    "The Water Goes Where It Was Given": "act3_end",
   };
+  // a newer picture that the folder may not have yet falls back to an older one (or to none)
+  const ART_FALLBACK = { act3_end: "ending", end_ring: "ending", end_crown: "ending", end_keeper: "ending", end_sleep: "ending", road: null, nightsky: null };
+  const ENDING_ART = { ring: "end_ring", crown: "end_crown", keeper: "end_keeper", sleep: "end_sleep" };
   const artOn = () => ART.ready && SETTINGS.illustrations !== "off";
   function artKey(kicker, title) {
     const k = String(kicker || ""), t = String(title || "");
     if (ART_BY_TITLE[t]) return ART_BY_TITLE[t];
     if (/The Rime/.test(k)) return "rime"; if (/The Weir/.test(k)) return "weir"; if (/The Cistern/.test(k)) return "cistern";
+    if (/^(Welcome back|Previously)$/.test(k)) return "road";
+    if (k === "The night sky") return "nightsky";
     if (/ending|Ending|In memory/.test(k)) return "ending";
     return null;
   }
-  const artUrl = key => key && ART.cards[key] ? ART.base + ART.cards[key].file : null;
+  // a large screen gets the 2560-wide version where there is one
+  const artBig = () => Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) > 1900;
+  const artFile = m => (artBig() && m.file_hd) || m.file;
+  function artUrl(key) {
+    for (let k = key, n = 0; k && n < 4; k = ART_FALLBACK[k], n++) if (ART.cards[k]) return ART.base + artFile(ART.cards[k]);
+    return null;
+  }
   const VEIL = "linear-gradient(rgba(10,8,22,.55), rgba(10,8,22,.82) 55%, rgba(10,8,22,.94))";
   function showArt(el, url) {
     if (!el) return;
@@ -32,6 +43,15 @@
     _showNextCardArt();
     if (next) { const key = artKey(next.kicker, next.title); showArt($("card"), artUrl(key)); $("card").dataset.art = key || ""; }
   };
+  // the endings set up their card by hand (and may wait for a cutscene first), so their picture goes on when it shows
+  let endArt = null;
+  const _endingArt = ending;
+  ending = function (kind) { endArt = ENDING_ART[kind] || "ending"; _endingArt(kind); showEndArt(); };
+  function showEndArt() {
+    if (!endArt || $("card").hidden || !$("cardBtn").dataset.ending) return;
+    const url = artUrl(endArt); showArt($("card"), url); $("card").dataset.art = url && artOn() ? endArt : ""; endArt = null;
+  }
+  setInterval(showEndArt, 250);
   const artStyle = document.createElement("style");
   artStyle.textContent = `#card.art, #title.art { animation: artIn 1.6s ease-out both; } @keyframes artIn { from { background-size: cover, cover; filter: brightness(.4); } to { filter: none; } }`;
   document.head.appendChild(artStyle);
@@ -39,7 +59,7 @@
   try {
     if (location.protocol !== "file:") fetch(ART.base + "manifest.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(m => {
       if (!m || !m.cards) return; ART.cards = m.cards; ART.ready = Object.keys(m.cards).length > 0; titleArt();
-      for (const k of Object.keys(ART.cards)) { const im = new Image(); im.src = ART.base + ART.cards[k].file; }   // warm the cache so a card's picture is there when it opens
+      for (const k of Object.keys(ART.cards)) { const im = new Image(); im.src = ART.base + artFile(ART.cards[k]); }   // warm the cache so a card's picture is there when it opens
     }).catch(() => {});
   } catch { /* no fetch */ }
   // Settings: the switch, and the pictures in the credits
@@ -56,4 +76,4 @@
     if (focusKey === "illustrations") { const f = panel.querySelector('[data-set="illustrations"].on'); if (f) f.focus({ preventScroll: true }); }
     titleArt();
   };
-  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), { art: () => ({ ready: ART.ready, cards: Object.keys(ART.cards), card: $("card").dataset.art || null, title: !!$("title").style.backgroundImage }), artKey, showCard: (k, t, text) => card(k, t, text) }), 0);
+  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), { art: () => ({ ready: ART.ready, big: artBig(), url: k => artUrl(k), cards: Object.keys(ART.cards), card: $("card").dataset.art || null, title: !!$("title").style.backgroundImage }), artKey, showCard: (k, t, text) => card(k, t, text) }), 0);

@@ -161,6 +161,275 @@
       "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
       "url": "https://opengameart.org/content/oil-painting-landscapes",
       "edits": "Lanczos-upscaled from 1000x700 and centre-cropped to 1600x900; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "cistern": {
+      "file": "cards/cistern.webp",
+      "title": "Concept Art Studies Bundle 1 (temple-factory.JPG)",
+      "author": "Eon Cire",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/concept-art-studies-bundle-1",
+      "edits": "Lanczos-upscaled from 960x742 and cropped to 1600x900 (crop centred slightly below the middle); graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "act3_end": {
+      "file": "cards/act3_end.webp",
+      "title": "Cascade (cascade.png)",
+      "author": "zonked",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/cascade",
+      "edits": "portrait painting (1704x3244) Lanczos-scaled to 1600 wide and a 1600x900 band cropped just above the middle; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "end_ring": {
+      "file": "cards/end_ring.webp",
+      "title": "Three Sky Backgrounds - Day, Sunset/Sunrise, Night (sunrise parallax.png)",
+      "author": "KokoroReflections",
+      "license": "CC-BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "url": "https://opengameart.org/content/three-sky-backgrounds-day-sunsetsunrise-night",
+      "edits": "Lanczos-scaled from 4000x2000 and centre-cropped to 1600x900; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90 (plus a 2560x1440 version, cards/hd/end_ring.webp, for large screens)",
+      "file_hd": "cards/hd/end_ring.webp"
+    },
+    "end_crown": {
+      "file": "cards/end_crown.webp",
+      "title": "Few Water Backgrounds (1366×768) (water3.png)",
+      "author": "rh0",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/few-water-backgrounds-1366%C3%97768",
+      "edits": "Lanczos-upscaled from 1366x768 and centre-cropped to 1600x900; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "end_keeper": {
+      "file": "cards/end_keeper.webp",
+      "title": "Dark Night, Full Moon Background (dark background.png)",
+      "author": "IndieSquid (indiesquid.com)",
+      "license": "CC-BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "url": "https://opengameart.org/content/dark-night-full-moon-background",
+      "edits": "Lanczos-upscaled from 1500x990 and centre-cropped to 1600x900; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "end_sleep": {
+      "file": "cards/end_sleep.webp",
+      "title": "Background Night (Full Moon - background.png)",
+      "author": "Alekei",
+      "license": "CC-BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "url": "https://opengameart.org/content/background-night",
+      "edits": "Lanczos-scaled from 1920x1080 to 1600x900; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "arr_kelda": {
+      "file": "cards/arr_kelda.webp",
+      "title": "Oil painting landscapes (coldmountain.png)",
+      "author": "JAP",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/oil-painting-landscapes",
+      "edits": "Lanczos-upscaled from 1000x700 and cropped to 1600x900 (crop a little above the middle); graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "arr_stormroad": {
+      "file": "cards/arr_stormroad.webp",
+      "title": "Oil painting landscapes (wizardtower.png)",
+      "author": "JAP",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/oil-painting-landscapes",
+      "edits": "Lanczos-upscaled from 1000x700 and centre-cropped to 1600x900; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "arr_flats": {
+      "file": "cards/arr_flats.webp",
+      "title": "40 game backgrounds #1 - painted style (bg-40.JPG)",
+      "author": "rubberduck",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/40-game-backgrounds-1-painted-style-and-photorealistic",
+      "edits": "Lanczos-scaled from 2200x1650 and cropped to 1600x900 (crop a little above the middle); graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "arr_saltpans": {
+      "file": "cards/arr_saltpans.webp",
+      "title": "Seamless desert background in parts (desert.png)",
+      "author": "PWL",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/seamless-desert-background-in-parts",
+      "edits": "Lanczos-scaled from 3840x2160 to 1600x900; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90 (plus a 2560x1440 version, cards/hd/arr_saltpans.webp, for large screens)",
+      "file_hd": "cards/hd/arr_saltpans.webp"
+    },
+    "arr_orchard": {
+      "file": "cards/arr_orchard.webp",
+      "title": "Foggy Scene (scene02b.png)",
+      "author": "zonked",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/foggy-scene",
+      "edits": "Lanczos-scaled from 1920x1080 to 1600x900; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90"
+    },
+    "arr_lowwater": {
+      "file": "cards/arr_lowwater.webp",
+      "title": "Concept Art Studies Bundle 1 (monkey-mountain.JPG)",
+      "author": "Eon Cire",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/concept-art-studies-bundle-1",
+      "edits": "Lanczos-scaled from 3264x2448 and cropped to 1600x900 (crop a little below the middle); graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90 (plus a 2560x1440 version, cards/hd/arr_lowwater.webp, for large screens)",
+      "file_hd": "cards/hd/arr_lowwater.webp"
+    },
+    "nightsky": {
+      "file": "cards/nightsky.webp",
+      "title": "Three Sky Backgrounds - Day, Sunset/Sunrise, Night (night.png)",
+      "author": "KokoroReflections",
+      "license": "CC-BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "url": "https://opengameart.org/content/three-sky-backgrounds-day-sunsetsunrise-night",
+      "edits": "Lanczos-scaled from 4000x2000 and centre-cropped to 1600x900; graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90 (plus a 2560x1440 version, cards/hd/nightsky.webp, for large screens)",
+      "file_hd": "cards/hd/nightsky.webp"
+    },
+    "road": {
+      "file": "cards/road.webp",
+      "title": "Cloudy Green Hills (cloudy_mountains.png)",
+      "author": "Ahmad_KH",
+      "license": "CC0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://opengameart.org/content/cloudy-green-hills",
+      "edits": "Lanczos-scaled from 3840x2160, zoomed 8% and cropped right of centre to 1600x900 (hides a light strip on the left edge); graded (saturation -15%, midtones darkened via gamma 0.88, #1b1633 shadow tint); WebP q90 (plus a 2560x1440 version, cards/hd/road.webp, for large screens)",
+      "file_hd": "cards/hd/road.webp"
+    }
+  },
+  "backdrops": {
+    "flats": {
+      "layers": [
+        "battle/flats_0.webp",
+        "battle/flats_1.webp",
+        "battle/flats_2.webp",
+        "battle/flats_3.webp"
+      ],
+      "credits": [
+        {
+          "title": "Seamless desert background in parts (desert_parts: Background, Layer-4, Layer-3, Layer-2)",
+          "author": "PWL",
+          "license": "CC0",
+          "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "url": "https://opengameart.org/content/seamless-desert-background-in-parts"
+        }
+      ],
+      "edits": "four of the pack's layers, far to near; each layer Lanczos-scaled to 704 wide, a 704x240 band kept, graded like the cards and darkened 12% so the fighters stand out; WebP q88 (alpha kept on the nearer layers)"
+    },
+    "dunes": {
+      "layers": [
+        "battle/dunes_0.webp"
+      ],
+      "credits": [
+        {
+          "title": "Backgrounds (5_gold_shifter_dunes.png)",
+          "author": "Écrivain",
+          "license": "CC0",
+          "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "url": "https://opengameart.org/content/backgrounds-0"
+        }
+      ],
+      "edits": "upscaled from 960x540; each layer Lanczos-scaled to 704 wide, a 704x240 band kept, graded like the cards and darkened 12% so the fighters stand out; WebP q88 (alpha kept on the nearer layers)"
+    },
+    "coast": {
+      "layers": [
+        "battle/coast_0.webp"
+      ],
+      "credits": [
+        {
+          "title": "Three Sky Backgrounds - Day, Sunset/Sunrise, Night (day sky.png)",
+          "author": "KokoroReflections",
+          "license": "CC-BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/",
+          "url": "https://opengameart.org/content/three-sky-backgrounds-day-sunsetsunrise-night"
+        },
+        {
+          "title": "Few Water Backgrounds (1366×768) (water3.png)",
+          "author": "rh0",
+          "license": "CC0",
+          "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "url": "https://opengameart.org/content/few-water-backgrounds-1366%C3%97768"
+        }
+      ],
+      "edits": "a band of the day sky set over a band of open water; each layer Lanczos-scaled to 704 wide, a 704x240 band kept, graded like the cards and darkened 12% so the fighters stand out; WebP q88 (alpha kept on the nearer layers)"
+    },
+    "grove": {
+      "layers": [
+        "battle/grove_0.webp"
+      ],
+      "credits": [
+        {
+          "title": "Concept Art Studies Bundle 1 (elk-skull-lodge.jpg)",
+          "author": "Eon Cire",
+          "license": "CC0",
+          "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "url": "https://opengameart.org/content/concept-art-studies-bundle-1"
+        }
+      ],
+      "edits": "upscaled from 1186x666; each layer Lanczos-scaled to 704 wide, a 704x240 band kept, graded like the cards and darkened 12% so the fighters stand out; WebP q88 (alpha kept on the nearer layers)"
+    },
+    "spire": {
+      "layers": [
+        "battle/spire_0.webp",
+        "battle/spire_1.webp",
+        "battle/spire_2.webp",
+        "battle/spire_3.webp",
+        "battle/spire_4.webp",
+        "battle/spire_5.webp",
+        "battle/spire_6.webp"
+      ],
+      "credits": [
+        {
+          "title": "Cloudy Green Hills (layers: Sky Gradient, Sky, Clouds, Hills 5, 4, 3, 2)",
+          "author": "Ahmad_KH",
+          "license": "CC0",
+          "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "url": "https://opengameart.org/content/cloudy-green-hills"
+        }
+      ],
+      "edits": "seven of the pack's layers, far to near; each layer Lanczos-scaled to 704 wide, a 704x240 band kept, graded like the cards and darkened 12% so the fighters stand out; WebP q88 (alpha kept on the nearer layers)"
+    },
+    "rime": {
+      "layers": [
+        "battle/rime_0.webp"
+      ],
+      "credits": [
+        {
+          "title": "Backgrounds (3_frozen_snow_fields_2.png)",
+          "author": "Écrivain",
+          "license": "CC0",
+          "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "url": "https://opengameart.org/content/backgrounds-0"
+        }
+      ],
+      "edits": "upscaled from 960x540; each layer Lanczos-scaled to 704 wide, a 704x240 band kept, graded like the cards and darkened 12% so the fighters stand out; WebP q88 (alpha kept on the nearer layers)"
+    },
+    "deep": {
+      "layers": [
+        "battle/deep_0.webp"
+      ],
+      "credits": [
+        {
+          "title": "Backgrounds (4_shafted_cave_opening.png)",
+          "author": "Écrivain",
+          "license": "CC0",
+          "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "url": "https://opengameart.org/content/backgrounds-0"
+        }
+      ],
+      "edits": "upscaled from 960x540; each layer Lanczos-scaled to 704 wide, a 704x240 band kept, graded like the cards and darkened 12% so the fighters stand out; WebP q88 (alpha kept on the nearer layers)"
+    },
+    "cistern": {
+      "layers": [
+        "battle/cistern_0.webp"
+      ],
+      "credits": [
+        {
+          "title": "Mixed Fantasy Backgrounds (d15_by_olracadejup-d4ohdt8.jpg)",
+          "author": "olracadejup (artist; commissioned and released by ulfus)",
+          "license": "CC0",
+          "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "url": "https://opengameart.org/content/mixed-fantasy-backgrounds"
+        }
+      ],
+      "edits": "black letterbox border trimmed; upscaled from 900x430; each layer Lanczos-scaled to 704 wide, a 704x240 band kept, graded like the cards and darkened 12% so the fighters stand out; WebP q88 (alpha kept on the nearer layers)"
     }
   }
 }

@@ -260,6 +260,132 @@
       "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100236",
       "seconds": 142.1,
       "gain": 0.944
+    },
+    "battle_2": {
+      "file": "music/battle_2.ogg",
+      "title": "Crossing the Chasm",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700026",
+      "seconds": 196.0,
+      "gain": 0.367
+    },
+    "battle_3": {
+      "file": "music/battle_3.ogg",
+      "title": "Darkling",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700050",
+      "seconds": 166.7,
+      "gain": 0.278
+    },
+    "battle_4": {
+      "file": "music/battle_4.ogg",
+      "title": "Death and Axes",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700049",
+      "seconds": 166.6,
+      "gain": 0.298
+    },
+    "battle_5": {
+      "file": "music/battle_5.ogg",
+      "title": "Mountain Emperor",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700012",
+      "seconds": 199.9,
+      "gain": 0.555
+    },
+    "boss_2": {
+      "file": "music/boss_2.ogg",
+      "title": "Obliteration",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700042",
+      "seconds": 146.1,
+      "gain": 0.32
+    },
+    "town_kessa": {
+      "file": "music/town_kessa.ogg",
+      "title": "Duet Musette",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100250",
+      "seconds": 138.4,
+      "gain": 0.89
+    },
+    "town_kelda": {
+      "file": "music/town_kelda.ogg",
+      "title": "Errigal",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100239",
+      "seconds": 129.8,
+      "gain": 0.691
+    },
+    "town_lowwater": {
+      "file": "music/town_lowwater.ogg",
+      "title": "Pippin the Hunchback",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400005",
+      "seconds": 192.1,
+      "gain": 0.623
+    },
+    "town_alcove": {
+      "file": "music/town_alcove.ogg",
+      "title": "Midnight Tale",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900004",
+      "seconds": 155.0,
+      "gain": 0.699
+    },
+    "town_tamar": {
+      "file": "music/town_tamar.ogg",
+      "title": "Mystery Bazaar",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700005",
+      "seconds": 155.4,
+      "gain": 1.022
+    },
+    "night_2": {
+      "file": "music/night_2.ogg",
+      "title": "Send for the Horses",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700028",
+      "seconds": 181.5,
+      "gain": 0.602
+    },
+    "night_3": {
+      "file": "music/night_3.ogg",
+      "title": "Floating Cities",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600018",
+      "seconds": 182.0,
+      "gain": 0.86
+    },
+    "region_drysea": {
+      "file": "music/region_drysea.ogg",
+      "title": "Mystic Force",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500060",
+      "seconds": 223.7,
+      "gain": 0.478
+    },
+    "region_orchard": {
+      "file": "music/region_orchard.ogg",
+      "title": "Hidden Past",
+      "author": "Kevin MacLeod",
+      "license": "CC-BY 4.0",
+      "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600030",
+      "seconds": 187.9,
+      "gain": 0.35
     }
   },
   "sfx": {
@@ -409,6 +535,76 @@
       "author": "rubberduck",
       "license": "CC0 1.0",
       "url": "https://opengameart.org/content/80-cc0-rpg-sfx"
+    },
+    "sword-hit-2": {
+      "file": "sfx/sword-hit-2.ogg",
+      "title": "80 CC0 RPG SFX: blade_02.ogg",
+      "author": "rubberduck",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/80-cc0-rpg-sfx"
+    },
+    "sword-hit-3": {
+      "file": "sfx/sword-hit-3.ogg",
+      "title": "80 CC0 RPG SFX: blade_03.ogg",
+      "author": "rubberduck",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/80-cc0-rpg-sfx"
+    },
+    "footstep-3": {
+      "file": "sfx/footstep-3.ogg",
+      "title": "50 RPG sound effects (RPG Audio): footstep02.ogg",
+      "author": "Kenney (kenney.nl)",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "footstep-4": {
+      "file": "sfx/footstep-4.ogg",
+      "title": "50 RPG sound effects (RPG Audio): footstep03.ogg",
+      "author": "Kenney (kenney.nl)",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "footstep-5": {
+      "file": "sfx/footstep-5.ogg",
+      "title": "50 RPG sound effects (RPG Audio): footstep04.ogg",
+      "author": "Kenney (kenney.nl)",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "footstep-6": {
+      "file": "sfx/footstep-6.ogg",
+      "title": "50 RPG sound effects (RPG Audio): footstep05.ogg",
+      "author": "Kenney (kenney.nl)",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "boss-roar": {
+      "file": "sfx/boss-roar.ogg",
+      "title": "80 CC0 RPG SFX: creature_roar_01.ogg",
+      "author": "rubberduck",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/80-cc0-rpg-sfx"
+    },
+    "door-2": {
+      "file": "sfx/door-2.ogg",
+      "title": "50 RPG sound effects (RPG Audio): doorOpen_2.ogg",
+      "author": "Kenney (kenney.nl)",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "chest-open-2": {
+      "file": "sfx/chest-open-2.ogg",
+      "title": "50 RPG sound effects (RPG Audio): creak2.ogg",
+      "author": "Kenney (kenney.nl)",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
+    },
+    "coin-2": {
+      "file": "sfx/coin-2.ogg",
+      "title": "50 RPG sound effects (RPG Audio): handleCoins2.ogg",
+      "author": "Kenney (kenney.nl)",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/50-rpg-sound-effects"
     }
   },
   "ambience": {
@@ -474,6 +670,33 @@
       "url": "https://opengameart.org/content/jc-sounds-nature-ambient-pack-vol-1",
       "seconds": 40.0,
       "gain": 2.5
+    },
+    "surf": {
+      "file": "ambience/surf.ogg",
+      "title": "Sea and river wave sounds: VistulaShort.mp3",
+      "author": "RandomMind",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/sea-and-river-wave-sounds",
+      "seconds": 40.0,
+      "gain": 0.531
+    },
+    "cave": {
+      "file": "ambience/cave.ogg",
+      "title": "Loopable Dungeon Ambience: dungeon_ambient_1.ogg",
+      "author": "JaggedStone",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/loopable-dungeon-ambience",
+      "seconds": 40.0,
+      "gain": 1.66
+    },
+    "roof": {
+      "file": "ambience/roof.ogg",
+      "title": "Rain in the Gutter Loop: rain-gutter-loop.mp3",
+      "author": "Ogrebane",
+      "license": "CC0 1.0",
+      "url": "https://opengameart.org/content/rain-gutter-loop",
+      "seconds": 40.0,
+      "gain": 0.832
     }
   }
 }

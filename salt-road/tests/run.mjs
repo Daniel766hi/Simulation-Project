@@ -320,6 +320,20 @@ const SUITES = {
       await p.evaluate(() => window.__saltRoad.flee()); await p.waitForTimeout(300); await p.clear();
       await p.evaluate(() => { const R = window.__saltRoad; R.tp(20, 46); R.clearField(); }); await p.waitForTimeout(400); await p.clear();
     }
+    // less repetition: fights draw from several recordings, towns and the Dry Sea have their own, nights take turns
+    if (r.music.includes("battle_2")) {
+      const picks = new Set();
+      for (let i = 0; i < 8; i++) { await p.evaluate(() => window.__saltRoad.battle(["jackal"])); await p.waitForTimeout(250); picks.add(await p.evaluate(() => window.__saltRoad.recKeyFor("battle"))); await p.evaluate(() => window.__saltRoad.flee()); await p.waitForTimeout(250); await p.clear(); }
+      ok(picks.size >= 2 && [...picks].every(k => /^battle(_\d)?$/.test(k)), `ordinary fights draw from several recordings (${[...picks].join(", ")})`);
+      const at = (x, y, clock, name) => p.evaluate(([x, y, clock, name]) => { const R = window.__saltRoad, G = R.state(); G.stage = Math.max(G.stage, 10); G.clock = clock; R.tp(x, y); R.clearField(); return R.recKeyFor(name); }, [x, y, clock, name]);
+      ok((await at(79, 114, 0.3, "village")) === "town_tamar", "Tamar's Rest has its own tune by day");
+      ok((await at(70, 100, 0.3, "flats")) === "region_drysea", "the Dry Sea has its own music");
+      ok(/^night(_\d)?$/.test(await at(20, 10, 0.7, "flats")), "a night on the Glass Flats plays one of the nocturnes");
+      ok(r.sfx.includes("sword-hit-2") && r.sfx.includes("boss-roar") && r.sfx.includes("footstep-3"), "more recorded sounds: blade takes, footsteps and a roar for a boss");
+      const am = await p.evaluate(() => { const R = window.__saltRoad; R.tp(89, 45); R.clearField(); return R.ambience(); });
+      ok(["surf", "cave", "roof"].every(k => am.list.includes(k)) && am.wants.cave > 0, "new ambience loops (surf, cave, rain on roofs), and the Deep hums like a cave");
+      await p.evaluate(() => { const R = window.__saltRoad, G = R.state(); G.clock = 0.3; R.tp(20, 46); R.clearField(); }); await p.waitForTimeout(400); await p.clear();
+    }
     await p.keyboard.press("Escape"); await p.click("#pauseMain [data-a=settings]"); await p.waitForTimeout(300);
     ok(await p.isVisible('[data-set="musicStyle"][data-v="recorded"].on') && await p.isVisible("details.credits"), "Settings offers Recorded, with the credits");
     await p.click("details.credits summary"); await p.click('[data-recplay="cathedral"]'); await p.waitForTimeout(400);
@@ -339,7 +353,39 @@ const SUITES = {
     ok(a.cards.length >= 10, `${a.cards.length} illustrations are listed`);
     await p.evaluate(() => window.__saltRoad.endingTest ? 0 : 0); await p.evaluate(() => { const R = window.__saltRoad; R.closeDlg(); });
     const k = await p.evaluate(() => window.__saltRoad.artKey("Chapter III", "The Drowned Grove")); ok(k === "ch3_grove", "a chapter card finds its picture");
+    const keys = await p.evaluate(() => { const R = window.__saltRoad; return [R.artKey("Act III · The Cistern", "Springs in the Salt"), R.artKey("Act III ends", "The Water Goes Where It Was Given"), R.artKey("Welcome back", "A new day on the road"), R.artKey("The night sky", "The Heron")]; });
+    ok(keys.join() === "cistern,act3_end,road,nightsky" && ["cistern", "act3_end", "end_ring", "end_crown", "end_keeper", "end_sleep", "arr_kelda", "arr_lowwater"].every(c => a.cards.includes(c)), "Act III, its end, the road and the night sky have pictures of their own");
+    await p.evaluate(() => window.__saltRoad.showCard("Act III ends", "The Water Goes Where It Was Given", "test")); await p.waitForTimeout(300);
+    ok((await p.evaluate(() => document.getElementById("card").dataset.art)) === "act3_end" && /act3_end\.webp/.test(await p.evaluate(() => document.getElementById("card").style.backgroundImage)), "the end of Act III shows its picture");
+    await p.click("#cardBtn"); await p.waitForTimeout(200);
+    // the region banner shows the region's picture when the courier crosses into it
+    await p.evaluate(() => { const R = window.__saltRoad; R.state().stage = 7; R.tp(12, 42); R.clearField(); }); await p.waitForTimeout(500); await p.clear();
+    await p.evaluate(() => { const R = window.__saltRoad; R.tp(36, 66); R.clearField(); }); await p.waitForTimeout(700);
+    const arr = await p.evaluate(() => window.__saltRoad.arrival());
+    ok(arr.cls && arr.art === (await p.evaluate(() => window.__saltRoad.arrivalKey(document.getElementById("bannerText").textContent))), `an arrival banner carries its region's picture (${arr.art})`);
+    // painted battle backdrops: shown in the places that have one, the drawn backdrop elsewhere, and a switch in Settings
+    await p.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "rime" })); await p.waitForTimeout(1500);
+    const bd = await p.evaluate(() => window.__saltRoad.backdrops());
+    ok(bd.list.length >= 6 && bd.shown === "rime", `a battle in the Rime is fought before its painted backdrop (${bd.list.length} areas)`);
+    await p.evaluate(() => window.__saltRoad.flee()); await p.waitForTimeout(300); await p.clear();
+    await p.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "hall" })); await p.waitForTimeout(900);
+    ok((await p.evaluate(() => window.__saltRoad.backdrops().shown)) === null, "a place without one keeps its drawn backdrop");
+    await p.evaluate(() => window.__saltRoad.flee()); await p.waitForTimeout(300); await p.clear();
+    await p.keyboard.press("Escape"); await p.click("#pauseMain [data-a=settings]"); await p.waitForTimeout(300);
+    ok(await p.isVisible('[data-set="backdrops"][data-v="on"].on'), "Settings has a Battle backdrops switch");
+    await p.click('[data-set="backdrops"][data-v="off"]'); await p.waitForTimeout(200); await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+    await p.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "rime" })); await p.waitForTimeout(900);
+    ok((await p.evaluate(() => window.__saltRoad.backdrops().shown)) === null, "switched to Drawn, the Rime battle is drawn again");
+    await p.evaluate(() => window.__saltRoad.flee()); await p.waitForTimeout(300); await p.clear();
+    // each ending shows its own picture
+    await p.evaluate(() => { const R = window.__saltRoad, G = R.state(); G.stage = 12; G.flags.homecomingSeen = G.flags.endcine_ring = true; R.end("ring"); }); await p.waitForTimeout(1500);
+    ok((await p.evaluate(() => document.getElementById("card").dataset.art)) === "end_ring", "an ending shows its own picture");
     await noErrors(p); await p.done();
+    // on a large screen the 2560-wide version is used where there is one
+    const q = await open({ vp: { width: 2560, height: 1440 } }); await q.start(); await q.waitForTimeout(800);
+    const big = await q.evaluate(() => { const a = window.__saltRoad.art(); return [a.big, a.url("end_ring"), a.url("cistern")]; });
+    ok(big[0] && /cards\/hd\/end_ring\.webp/.test(big[1]) && /cards\/cistern\.webp/.test(big[2]), "a large screen gets the 2560-wide pictures where they exist");
+    await noErrors(q); await q.done();
   },
   async reading() {   // cutscene lines wait to be read, statuses say how long they last, the font setting
     const p = await open(); await p.start();

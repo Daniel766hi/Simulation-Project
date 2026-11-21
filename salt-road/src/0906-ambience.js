@@ -5,7 +5,7 @@
   // murmur by day in town. Each fades in and out with where you stand; battles quieten all but the rain. Settings has
   // an Ambience switch, and the effects volume sets its level.
   const AMB = { list: {}, els: {}, want: {}, on: () => SETTINGS.ambience !== "off" };
-  const AMB_LEVEL = { wind: 0.5, rain: 0.55, crickets: 0.35, fire: 0.6, stream: 0.4, drips: 0.45, sea: 0.45, town: 0.3 };
+  const AMB_LEVEL = { wind: 0.5, rain: 0.55, crickets: 0.35, fire: 0.6, stream: 0.4, drips: 0.45, sea: 0.45, town: 0.3, surf: 0.45, cave: 0.4, roof: 0.45 };
   function ambEl(k) {
     let e = AMB.els[k]; if (e) return e;
     if (!Music.ctx || !AMB.list[k]) return null;
@@ -28,6 +28,11 @@
     let fire = 0; for (const pr of PROPS) if (pr.type === "campfire") { const d = Math.hypot(pr.px - G.px, pr.py - G.py); if (d < 110) fire = Math.max(fire, 1 - d / 110); } if (fire) w.fire = fire;
     const water = ambNear(t => t === T.WATER, 8); if (water > 0.35) w.sea = Math.min(1, (water - 0.2) * 1.5); else if (water > 0.02) w.stream = Math.min(1, water * 5);
     if (reg === "cistern") w.drips = 1;
+    // waves breaking along the Wreck Coast; a low cave hum underground; rain drumming on roofs and gutters in town
+    const place = placeName(tx, ty);
+    if (place === "The Wreck Coast" && water > 0.02) w.surf = Math.min(1, 0.35 + water * 2);
+    if (tileAt(G.px, G.py) === T.DARK || reg === "mines" || reg === "deep" || reg === "cistern") w.cave = 1;
+    if (w.rain && REGIONS.some(r => (r.music === "village" || r.music === "oru" || r.music === "m_kessa" || r.music === "m_oru" || r.music === "m_reedholm" || r.music === "m_tamar" || r.name === "Reedholm") && tx >= r.x0 && tx <= r.x1 && ty >= r.y0 && ty <= r.y1)) w.roof = 1;
     const town = REGIONS.find(r => r.music === "village" && tx >= r.x0 && tx <= r.x1 && ty >= r.y0 && ty <= r.y1); if (town && !night) w.town = 1;
     if (battle) for (const k of Object.keys(w)) if (k !== "rain") w[k] *= 0.3;
     return w;
