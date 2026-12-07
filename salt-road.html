@@ -14950,9 +14950,9 @@
   // its fires and the courier's own light, with water dripping from the vault. At night, lamps and fires glow warm
   // and flicker everywhere. Reduced motion keeps the light but drops the falling, blowing and dripping.
   // Settings > Effects: Light skips the heavier decorative passes (fog, particles, cloud shadows, birds, fireflies,
-  // foam, fronds, reflections, footprints, chimney smoke, sun shafts, heat shimmer, moonlight on water). Nothing in play depends on any of them.
+  // foam, fronds, reflections, footprints, chimney smoke, sun shafts, heat shimmer, moonlight on water, light in the shallows, puddles). Nothing in play depends on any of them.
   const fxLight = () => SETTINGS.effects === "light";
-  const FXN = { fog: 0, clouds: 0, foam: 0, refl: 0, shafts: 0, shimmer: 0, moon: 0 };   // passes drawn, for the tests
+  const FXN = { fog: 0, clouds: 0, foam: 0, refl: 0, shafts: 0, shimmer: 0, moon: 0, caustics: 0, puddles: 0 };   // passes drawn, for the tests
   const PRINT_ON = new Set([T.SNOW, T.SAND, T.SALT, T.MUD]), RIPPLE_ON = new Set([T.SHALLOW]);
   const marks = [];
   let markT = 0, markSide = 1, lastMark = null;
@@ -15594,6 +15594,83 @@
     if (!REDUCED && !raining && SANDY.has(place) && noon > 0.05) shimmerPass(noon);
     if (!REDUCED && nt > 0.4) moonPass(ox, oy, nt);
   };
+  // ================================================================== SHADE, LIGHT IN THE SHALLOWS, PUDDLES, MOTES
+  // More depth on the ground. Walls, houses, cliffs and rocks throw a soft shade to their east as well as their foot,
+  // and cliffs and stone walls get the foot-shade the houses already had. By day the sun draws moving nets of light
+  // on the floor of shallow water. Once the Act II rain has come, puddles lie on paths, cobbles and mud (and, more thinly, on town sand), each catching
+  // the sky and ringing with drops. Dust drifts in the sun shafts. Reduced motion keeps the shade, the light and the
+  // puddles still; Effects: Light keeps the shade (it is cheap) and skips the rest.
+  const TALL = new Set([T.WALL, T.HOUSE, T.ROCK, T.CRYSTAL, T.CITY, T.GATE, T.CLIFF, T.SWALL]);
+  const FOOT_DONE = new Set([T.WALL, T.HOUSE, T.ROCK, T.CRYSTAL, T.CITY, T.GATE]);   // these already have a foot-shade from the renderer
+  const shadeSide = (() => { const c = document.createElement("canvas"); c.width = 7; c.height = TILE; const g2 = c.getContext("2d");
+    const gr = g2.createLinearGradient(0, 0, 7, 0); gr.addColorStop(0, "rgba(20,14,40,0.3)"); gr.addColorStop(1, "rgba(20,14,40,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 7, TILE); return c; })();
+  const shadeFoot = (() => { const c = document.createElement("canvas"); c.width = TILE; c.height = 8; const g2 = c.getContext("2d");
+    const gr = g2.createLinearGradient(0, 0, 0, 8); gr.addColorStop(0, "rgba(20,14,40,0.32)"); gr.addColorStop(1, "rgba(20,14,40,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, TILE, 8); return c; })();
+  const shadeCorner = (() => { const c = document.createElement("canvas"); c.width = c.height = 7; const g2 = c.getContext("2d");
+    const gr = g2.createRadialGradient(0, 0, 0, 0, 0, 7); gr.addColorStop(0, "rgba(20,14,40,0.24)"); gr.addColorStop(1, "rgba(20,14,40,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 7, 7); return c; })();
+  // a tileable net of light, drawn once: bright where two slow ripple fields cross
+  const CN = 32, causticSprite = (() => { const c = document.createElement("canvas"); c.width = c.height = CN; const g2 = c.getContext("2d"), im = g2.createImageData(CN, CN);
+    for (let y = 0; y < CN; y++) for (let x = 0; x < CN; x++) {
+      const u = x / CN * Math.PI * 2, v = y / CN * Math.PI * 2;
+      const f = Math.sin(u * 2 + Math.sin(v * 1) * 1.3) + Math.sin(v * 2 + Math.sin(u * 3) * 1.1) + Math.sin((u + v) * 1 + 0.7);
+      const k = Math.max(0, 1 - Math.abs(f) * 1.7), i = (y * CN + x) * 4;
+      im.data[i] = 235; im.data[i + 1] = 252; im.data[i + 2] = 255; im.data[i + 3] = Math.round(k * k * 255);
+    }
+    g2.putImageData(im, 0, 0); return c; })();
+  let causticPat = null; const shallowTiles = new Int32Array(1024);
+  const PUDDLE_ON = new Set([T.PATH, T.COBBLE, T.MUD]);
+  const rainHere = () => G.stage >= 7 && !OUTDOOR_SKIP.has(tileAt(G.px, G.py)) && !noRainAt(Math.floor(G.px / TILE), Math.floor(G.py / TILE));
+  const _groundFxShade = groundFx;
+  groundFx = function (g2, ox, oy) {
+    _groundFxShade(g2, ox, oy);
+    if (!G || battle) return;
+    const tx0 = Math.floor(ox / TILE), ty0 = Math.floor(oy / TILE), light = fxLight();
+    const sun = Math.max(0, Math.sin(Math.PI * 2 * (G.clock ?? 0.3)));
+    const wet = !light && rainHere(), shallowsLit = !light && sun > 0.15, sandPools = wet && !SANDY.has(placeAt());   // town sand holds puddles; the deserts drink them
+    let caustics = 0, puddles = 0;
+    for (let ty = ty0; ty <= ty0 + Math.ceil(VIEW_H / TILE); ty++) for (let tx = tx0; tx <= tx0 + Math.ceil(VIEW_W / TILE); tx++) {
+      const t = get(tx, ty), X = tx * TILE - ox, Y = ty * TILE - oy;
+      if (!SOLID.has(t)) {   // shade from what stands to the west and the north
+        const w = TALL.has(get(tx - 1, ty)), n = get(tx, ty - 1);
+        if (w) g2.drawImage(shadeSide, X, Y);
+        if (TALL.has(n) && !FOOT_DONE.has(n)) g2.drawImage(shadeFoot, X, Y);
+        if (!w && !TALL.has(n) && TALL.has(get(tx - 1, ty - 1))) g2.drawImage(shadeCorner, X, Y);
+      }
+      if (t === T.SHALLOW && shallowsLit) shallowTiles[caustics++] = X * 1000 + Y + 500;
+      const pr = hash(tx * 13 + 5, ty * 17 + 3);
+      if (wet && ((PUDDLE_ON.has(t) && pr < 0.2) || (t === T.SAND && sandPools && pr < 0.07))) {
+        puddles++;
+        const px = X + 3 + Math.floor(hash(tx, ty + 31) * 5), py = Y + 5 + Math.floor(hash(tx + 31, ty) * 5), rw = 4 + Math.floor(hash(tx + 7, ty + 7) * 3);
+        g2.fillStyle = "rgba(46,62,110,0.42)"; g2.beginPath(); g2.ellipse(px + rw, py + 2, rw, 2.2, 0, 0, Math.PI * 2); g2.fill();
+        g2.fillStyle = "rgba(190,210,240,0.35)"; g2.fillRect(px + 2, py + 1, rw - 1, 1);   // the sky in it
+        if (!REDUCED) { const ph = (time * 1.3 + hash(tx, ty) * 5) % 1.6; if (ph < 0.6) {   // a drop lands
+          g2.strokeStyle = `rgba(220,235,255,${0.5 * (1 - ph / 0.6)})`; g2.lineWidth = 1; g2.beginPath(); g2.ellipse(px + rw, py + 2, 1 + ph * 5, 0.6 + ph * 2, 0, 0, Math.PI * 2); g2.stroke(); } }
+      }
+    }
+    if (caustics) {   // two copies of the net sliding different ways, filled as patterns: two calls a tile
+      FXN.caustics++;
+      if (!causticPat) causticPat = g2.createPattern(causticSprite, "repeat");
+      const a = REDUCED ? 0 : time;
+      g2.save(); g2.globalCompositeOperation = "lighter"; g2.globalAlpha = 0.16 * sun; g2.fillStyle = causticPat;
+      for (const [dx, dy] of [[a * 5 + ox, a * 3 + oy], [-a * 4 + 11 + ox, a * 6 + 7 + oy]]) {
+        causticPat.setTransform(new DOMMatrix([1, 0, 0, 1, Math.round(-dx), Math.round(-dy)]));
+        for (let i = 0; i < caustics; i++) { const v = shallowTiles[i], X = Math.floor(v / 1000), Y = v - X * 1000 - 500; g2.fillRect(X, Y, TILE, TILE); }
+      }
+      g2.restore();
+    }
+    if (puddles) FXN.puddles++;
+  };
+  // dust in the sun shafts: specks that drift and catch the light, only where the shafts are
+  const _shaftPassMotes = shaftPass;
+  shaftPass = function (ox, oy, strength) {
+    _shaftPassMotes(ox, oy, strength);
+    if (REDUCED) return;
+    for (let i = 0; i < 26; i++) {
+      const x = (hash(i, 991) * VIEW_W + Math.sin(time * 0.3 + i) * 12 + time * 3) % VIEW_W, y = (hash(i, 993) * VIEW_H + time * (2 + (i % 3)) + Math.cos(time * 0.4 + i * 2) * 6) % VIEW_H;
+      const a = Math.max(0, Math.sin(time * 0.9 + i * 2.3)) * strength * 0.7; if (a < 0.08) continue;
+      g.fillStyle = `rgba(255,248,220,${a})`; g.fillRect(Math.round(x), Math.round(y), 1, 1);
+    }
+  };
   // ================================================================== COMFORT: CONTROLLERS, KEYS, TEXT SIZE, FLASHES
   // Everything the game reads arrives as a key it already knows. A remapped key, or a controller button, is turned
   // into that key before any other part of the game sees it, so every screen (the road, menus, battles, dialogue,
@@ -15946,13 +16023,35 @@
   const REGION_REC = { rime: "region_rime", weir: "region_weir", cistern: "region_cistern" };
   const BOSS_REC = { isolde: "boss_isolde", merrow: "boss_merrow", vane: "boss_vane", hart: "boss_hidden", silt: "boss_hidden", firstclerk: "boss_hidden" };
   const NIGHT_OVER = new Set(["flats", "coast", "marsh", "grove", "village", "oru"]);
+  // so the same few recordings do not come round every time: each ordinary fight and boss draws one of several,
+  // the towns have tunes of their own by day (Kessa two, taking turns visit by visit), each night picks one of three
+  // nocturnes, and the Dry Sea and the Bone Orchard have their own. Whatever the folder lacks is simply left out.
+  const BATTLE_POOL = ["battle", "battle_2", "battle_3", "battle_4", "battle_5"], BOSS_POOL = ["boss", "boss_2"], NIGHT_POOL = ["night", "night_2", "night_3"];
+  const TOWN_REC = { "Kessa": ["village", "town_kessa"], "Kelda": ["town_kelda"], "Lowwater": ["town_lowwater"], "The Lampkeepers' Alcove": ["town_alcove"], "Tamar's Rest": ["town_tamar"] };
+  const PLACE_REC = { "The Dry Sea": "region_drysea", "The Salt Pans": "region_drysea", "The Dune Sea": "region_drysea", "The Bone Orchard": "region_orchard" };
+  const recHave = list => list.filter(k => REC.music[k]);
+  const recPick = list => { const have = recHave(list); return have.length ? have[Math.floor(Math.random() * have.length)] : null; };
+  const placeName = (tx, ty) => { const r = REGIONS.find(r => tx >= r.x0 && tx <= r.x1 && ty >= r.y0 && ty <= r.y1); return r ? r.name : ""; };
+  const RecVar = { place: null, visits: {}, night: false, nightKey: null };
   const recSpecific = k => {
     if (mode === "title" && REC.music.title) return "title";
-    if (battle) { const id = battle.opts && battle.opts.boss; return id && (k === "boss" || k === "battle") && REC.music[BOSS_REC[id]] ? BOSS_REC[id] : null; }
-    if (!G || /^cine_|^ending$|^final$/.test(k)) return null;
-    const reg = regionOf(Math.floor(G.px / TILE), Math.floor(G.py / TILE));
-    if (REGION_REC[reg] && REC.music[REGION_REC[reg]] && k !== "boss" && k !== "battle") return REGION_REC[reg];
-    if (NIGHT_OVER.has(k) && REC.music.night && typeof isNight === "function" && isNight()) return "night";
+    if (battle) {
+      const id = battle.opts && battle.opts.boss;
+      if (id && (k === "boss" || k === "battle") && REC.music[BOSS_REC[id]]) return BOSS_REC[id];
+      if (k !== "battle" && k !== "boss") return null;
+      if (!battle.recPick || battle.recPick.k !== k) battle.recPick = { k, rec: recPick(k === "boss" ? BOSS_POOL : BATTLE_POOL) };   // one draw per fight
+      return battle.recPick.rec;
+    }
+    if (!G || /^cine_|^ending$|^final$/.test(k) || k === "boss" || k === "battle") return null;
+    const tx = Math.floor(G.px / TILE), ty = Math.floor(G.py / TILE), place = placeName(tx, ty), night = typeof isNight === "function" && isNight();
+    if (place !== RecVar.place) { RecVar.place = place; if (TOWN_REC[place]) RecVar.visits[place] = (RecVar.visits[place] || 0) + 1; }
+    if (night !== RecVar.night) { RecVar.night = night; RecVar.nightKey = night ? recPick(NIGHT_POOL) : null; }
+    const town = TOWN_REC[place] && recHave(TOWN_REC[place]);
+    if (town && town.length && !night && (k === "village" || k === "oru")) return town[(RecVar.visits[place] - 1) % town.length];
+    const reg = regionOf(tx, ty);
+    if (REGION_REC[reg] && REC.music[REGION_REC[reg]]) return REGION_REC[reg];
+    if (NIGHT_OVER.has(k) && night && RecVar.nightKey) return RecVar.nightKey;
+    if (PLACE_REC[place] && REC.music[PLACE_REC[place]]) return PLACE_REC[place];
     return null;
   };
   const recKey = name => {
@@ -16034,6 +16133,9 @@
   // recorded sound effects: each of the game's sounds can have a recording; the rest stay synthesised
   const SFX_OF = { hit: ["sword-hit", "hit"], crit: ["critical-hit", "heavy-hit"], heal: ["heal"], click: ["menu-move", "click"], miss: ["miss", "whoosh"], step: ["footstep-1", "footstep-2"],
     item: ["item-pickup", "coin"], bleed: ["debuff"], dash: ["whoosh"], guard: ["guard", "block"], buff: ["buff"], magic: ["magic-cast", "magic"], levelup: ["level-up"], death: ["enemy-death"], door: ["door"], chest: ["chest-open"], back: ["menu-back"], confirm: ["menu-confirm"] };
+  // some recordings have takes of their own, picked at random so a long fight does not ring the same blade every swing
+  const SFX_ALT = { "sword-hit": ["sword-hit-2", "sword-hit-3"], "footstep-1": ["footstep-3", "footstep-5"], "footstep-2": ["footstep-4", "footstep-6"], door: ["door-2"], "chest-open": ["chest-open-2"], coin: ["coin-2"] };
+  SFX_OF.boss = ["boss-roar"];
   const sfxRecOn = () => REC.ready && SETTINGS.sfxStyle !== "synth";
   function recBuf(name) {
     if (RecPlay.bufs[name] || RecPlay.loading[name] || !REC.sfx[name] || !Music.ctx) return RecPlay.bufs[name] || null;
@@ -16047,7 +16149,9 @@
     if (sfxRecOn()) {
       const names = (SFX_OF[kind] || []).filter(n => REC.sfx[n]);
       if (names.length) {
-        const n = names.length > 1 && kind === "step" ? names[Math.floor(Math.random() * names.length)] : names[0], buf = recBuf(n);
+        const first = names.length > 1 && kind === "step" ? names[Math.floor(Math.random() * names.length)] : names[0];
+        const alts = (SFX_ALT[first] || []).filter(a => REC.sfx[a] && RecPlay.bufs[a]), n = alts.length && Math.random() < alts.length / (alts.length + 1) ? alts[Math.floor(Math.random() * alts.length)] : first;
+        const buf = recBuf(n) || recBuf(first);
         if (buf) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buf; g.gain.value = REC_SFX_GAIN; s.connect(g); g.connect(this.sfx); s.start(); return; }
       }
     }
@@ -16116,7 +16220,7 @@
     if (!recOn() || recPreview || !Music.ctx || !Music.wanted) return;
     const k = recKey(Music.wanted); if (k && k !== RecPlay.cur) { Music.track = null; Music.play(Music.wanted); }
   }, 1500);
-  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), { recSeekEnd: secs => { const e = RecPlay.els[RecPlay.cur]; if (!e) return null; const a = e.pair[e.i].a; if (!a.duration || !isFinite(a.duration)) return null; a.currentTime = Math.max(0, a.duration - secs); return e.i; }, recPass: () => { const e = RecPlay.els[RecPlay.cur]; return e ? e.i : null; }, recorded: () => ({ ready: REC.ready, music: Object.keys(REC.music), sfx: Object.keys(REC.sfx).filter(k => REC.sfx[k]), playing: RecPlay.cur, style: SETTINGS.musicStyle }) }), 0);
+  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), { recSeekEnd: secs => { const e = RecPlay.els[RecPlay.cur]; if (!e) return null; const a = e.pair[e.i].a; if (!a.duration || !isFinite(a.duration)) return null; a.currentTime = Math.max(0, a.duration - secs); return e.i; }, recPass: () => { const e = RecPlay.els[RecPlay.cur]; return e ? e.i : null; }, recKeyFor: name => recKey(name), recorded: () => ({ ready: REC.ready, music: Object.keys(REC.music), sfx: Object.keys(REC.sfx).filter(k => REC.sfx[k]), playing: RecPlay.cur, style: SETTINGS.musicStyle }) }), 0);
   // ================================================================== AMBIENCE: THE SOUND OF THE PLACE
   // Under the music, recorded ambience from salt-road/audio/ambience (when the folder has it): cold wind in the Rime and
   // on the Spire, the Act II rain where it falls, crickets over grass at night, a campfire's crackle as you near one,
@@ -16124,7 +16228,7 @@
   // murmur by day in town. Each fades in and out with where you stand; battles quieten all but the rain. Settings has
   // an Ambience switch, and the effects volume sets its level.
   const AMB = { list: {}, els: {}, want: {}, on: () => SETTINGS.ambience !== "off" };
-  const AMB_LEVEL = { wind: 0.5, rain: 0.55, crickets: 0.35, fire: 0.6, stream: 0.4, drips: 0.45, sea: 0.45, town: 0.3 };
+  const AMB_LEVEL = { wind: 0.5, rain: 0.55, crickets: 0.35, fire: 0.6, stream: 0.4, drips: 0.45, sea: 0.45, town: 0.3, surf: 0.45, cave: 0.4, roof: 0.45 };
   function ambEl(k) {
     let e = AMB.els[k]; if (e) return e;
     if (!Music.ctx || !AMB.list[k]) return null;
@@ -16147,6 +16251,11 @@
     let fire = 0; for (const pr of PROPS) if (pr.type === "campfire") { const d = Math.hypot(pr.px - G.px, pr.py - G.py); if (d < 110) fire = Math.max(fire, 1 - d / 110); } if (fire) w.fire = fire;
     const water = ambNear(t => t === T.WATER, 8); if (water > 0.35) w.sea = Math.min(1, (water - 0.2) * 1.5); else if (water > 0.02) w.stream = Math.min(1, water * 5);
     if (reg === "cistern") w.drips = 1;
+    // waves breaking along the Wreck Coast; a low cave hum underground; rain drumming on roofs and gutters in town
+    const place = placeName(tx, ty);
+    if (place === "The Wreck Coast" && water > 0.02) w.surf = Math.min(1, 0.35 + water * 2);
+    if (tileAt(G.px, G.py) === T.DARK || reg === "mines" || reg === "deep" || reg === "cistern") w.cave = 1;
+    if (w.rain && REGIONS.some(r => (r.music === "village" || r.music === "oru" || r.music === "m_kessa" || r.music === "m_oru" || r.music === "m_reedholm" || r.music === "m_tamar" || r.name === "Reedholm") && tx >= r.x0 && tx <= r.x1 && ty >= r.y0 && ty <= r.y1)) w.roof = 1;
     const town = REGIONS.find(r => r.music === "village" && tx >= r.x0 && tx <= r.x1 && ty >= r.y0 && ty <= r.y1); if (town && !night) w.town = 1;
     if (battle) for (const k of Object.keys(w)) if (k !== "rain") w[k] *= 0.3;
     return w;
@@ -16189,17 +16298,29 @@
     "The Salt Cathedral": "ch4_cathedral", "The Salt-Flayed": "ch5_flayed", "The Drowned Gate": "ch6_gate", "The Open Gate": "ch7_city",
     "The Drowning Marsh": "ch8_marsh", "The Wreck Coast": "ch9_coast", "The Three Tones": "ch10_shrines", "The Storm Spire": "ch11_spire",
     "The Drowned King": "ch12_king", "The Rains": "act2_rains", "The Dry Sea": "drysea", "The Walk Home": "epilogue", "Home Again": "home", "Morning": "home",
-    "The Water Goes Where It Was Given": "ending",
+    "The Water Goes Where It Was Given": "act3_end",
   };
+  // a newer picture that the folder may not have yet falls back to an older one (or to none)
+  const ART_FALLBACK = { act3_end: "ending", end_ring: "ending", end_crown: "ending", end_keeper: "ending", end_sleep: "ending", road: null, nightsky: null };
+  const ENDING_ART = { ring: "end_ring", crown: "end_crown", keeper: "end_keeper", sleep: "end_sleep" };
   const artOn = () => ART.ready && SETTINGS.illustrations !== "off";
   function artKey(kicker, title) {
     const k = String(kicker || ""), t = String(title || "");
     if (ART_BY_TITLE[t]) return ART_BY_TITLE[t];
     if (/The Rime/.test(k)) return "rime"; if (/The Weir/.test(k)) return "weir"; if (/The Cistern/.test(k)) return "cistern";
+    if (/^(Welcome back|Previously)$/.test(k)) return "road";
+    if (k === "The night sky") return "nightsky";
     if (/ending|Ending|In memory/.test(k)) return "ending";
     return null;
   }
-  const artUrl = key => key && ART.cards[key] ? ART.base + ART.cards[key].file : null;
+  // a large or high-DPI screen gets the 2560-wide version where there is one; a phone (under 600 CSS pixels on its short
+  // side) always gets the 1600-wide one, however dense its pixels
+  const artBig = () => Math.min(window.innerWidth, window.innerHeight) >= 600 && Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) > 1900;
+  const artFile = m => (artBig() && m.file_hd) || m.file;
+  function artUrl(key) {
+    for (let k = key, n = 0; k && n < 4; k = ART_FALLBACK[k], n++) if (ART.cards[k]) return ART.base + artFile(ART.cards[k]);
+    return null;
+  }
   const VEIL = "linear-gradient(rgba(10,8,22,.55), rgba(10,8,22,.82) 55%, rgba(10,8,22,.94))";
   function showArt(el, url) {
     if (!el) return;
@@ -16212,14 +16333,24 @@
     _showNextCardArt();
     if (next) { const key = artKey(next.kicker, next.title); showArt($("card"), artUrl(key)); $("card").dataset.art = key || ""; }
   };
+  // the endings set up their card by hand (and may wait for a cutscene first), so their picture goes on when it shows
+  let endArt = null;
+  const _endingArt = ending;
+  ending = function (kind) { endArt = ENDING_ART[kind] || "ending"; _endingArt(kind); showEndArt(); };
+  function showEndArt() {
+    if (!endArt || $("card").hidden || !$("cardBtn").dataset.ending) return;
+    const url = artUrl(endArt); showArt($("card"), url); $("card").dataset.art = url && artOn() ? endArt : ""; endArt = null;
+  }
+  setInterval(showEndArt, 250);
   const artStyle = document.createElement("style");
   artStyle.textContent = `#card.art, #title.art { animation: artIn 1.6s ease-out both; } @keyframes artIn { from { background-size: cover, cover; filter: brightness(.4); } to { filter: none; } }`;
   document.head.appendChild(artStyle);
-  function titleArt() { /* the title screen keeps the game's own pixel scene */ }
+  let titleArt = () => {};   // the title's slow pan over a wide picture (0909)
   try {
     if (location.protocol !== "file:") fetch(ART.base + "manifest.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(m => {
-      if (!m || !m.cards) return; ART.cards = m.cards; ART.ready = Object.keys(m.cards).length > 0; titleArt();
-      for (const k of Object.keys(ART.cards)) { const im = new Image(); im.src = ART.base + ART.cards[k].file; }   // warm the cache so a card's picture is there when it opens
+      if (!m || !m.cards) return; ART.cards = m.cards; ART.title = m.title || null; ART.ready = Object.keys(m.cards).length > 0; titleArt();
+      // nothing else is fetched up front: a picture loads when its card, banner or battle needs it, and the next
+      // likely one is fetched at idle (see 0909)
     }).catch(() => {});
   } catch { /* no fetch */ }
   // Settings: the switch, and the pictures in the credits
@@ -16236,7 +16367,259 @@
     if (focusKey === "illustrations") { const f = panel.querySelector('[data-set="illustrations"].on'); if (f) f.focus({ preventScroll: true }); }
     titleArt();
   };
-  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), { art: () => ({ ready: ART.ready, cards: Object.keys(ART.cards), card: $("card").dataset.art || null, title: !!$("title").style.backgroundImage }), artKey, showCard: (k, t, text) => card(k, t, text) }), 0);
+  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), { art: () => ({ ready: ART.ready, big: artBig(), url: k => artUrl(k), cards: Object.keys(ART.cards), card: $("card").dataset.art || null, title: !!$("title").style.backgroundImage }), artKey, showCard: (k, t, text) => card(k, t, text) }), 0);
+  // ================================================================== ARRIVALS AND PAINTED BATTLE BACKDROPS
+  // Two more uses for salt-road/art, both optional. Entering a major region, its name banner shows a strip of that
+  // region's picture. And in the places that suit one (the flats and dunes, the coast, the grove, the Spire road, the
+  // Rime, the Deep and the cistern), a battle is fought in front of a painted backdrop, a few layers that drift a little
+  // apart for depth. The backdrop sits under the hour, the weather and the fighters, and over the drawn backdrop, whose
+  // ground stays where the fighters stand. Without the folder, or with Illustrations off, both stay as they were.
+  const ARRIVAL_ART = {
+    "Kessa": "home", "The Well of Nine": "ch2_well", "The Drowned Grove": "ch3_grove", "The Salt Cathedral": "ch4_cathedral",
+    "Gates of Oru": "ch7_city", "Oru": "ch7_city", "The Guild Hall": "ch7_city",
+    "Reedholm": "ch8_marsh", "The Bog Heart": "ch8_marsh", "The Drowning Marsh": "ch8_marsh", "The Wreck Coast": "ch9_coast",
+    "The Storm Spire": "ch11_spire", "The Storm Road": "arr_stormroad",
+    "The Deep": "ch12_king", "The Salt Galleries": "ch12_king", "The Sluice Works": "ch12_king", "Corvin's Vault": "ch12_king",
+    "The Glass Flats": "arr_flats", "The Bone Orchard": "arr_orchard",
+    "Tamar's Rest": "drysea", "The Dry Sea": "drysea", "The Dune Sea": "drysea", "The Salt Pans": "arr_saltpans",
+    "Kelda": "arr_kelda", "The Rime": "rime", "The Frozen Lake": "rime", "The Long Cold": "rime",
+    "Lowwater": "arr_lowwater", "The Old Riverbed": "arr_lowwater", "The Weir": "weir", "The Company Yard": "weir",
+    "The Lampkeepers' Alcove": "cistern", "The Cistern": "cistern", "The Tank Hall": "cistern",
+  };
+  const arrivalStyle = document.createElement("style");
+  arrivalStyle.textContent = `.banner.art { padding: 20px clamp(24px, 5vw, 48px) 16px; min-width: min(520px, 84vw); border-radius: 10px; background-size: cover; background-position: center;
+    box-shadow: 0 10px 34px rgba(6,4,16,.55), inset 0 0 0 1px rgba(255,255,255,.08); }`;
+  document.head.appendChild(arrivalStyle);
+  function arrivalArt() {
+    const bn = $("banner"); if (!bn) return;
+    const key = ARRIVAL_ART[$("bannerText").textContent], url = !bn.hidden && artOn() && key ? artUrl(key) : null;
+    if (url) { bn.style.backgroundImage = `linear-gradient(rgba(10,8,22,.5), rgba(10,8,22,.72)), url("${url}")`; bn.classList.add("art"); bn.dataset.art = key; }
+    else if (bn.classList.contains("art")) { bn.style.backgroundImage = ""; bn.classList.remove("art"); bn.dataset.art = ""; }
+  }
+  try { new MutationObserver(arrivalArt).observe($("banner"), { attributes: true, attributeFilter: ["hidden"] }); } catch { /* no observer: plain banners */ }
+
+  // battle backdrops: the manifest lists each area's layers (far to near); they load the first time they are wanted
+  const BD = { list: {}, imgs: {} };
+  const BD_AREA = { flats: "flats", oasis: "dunes", dunes: "dunes", coast: "coast", grove: "grove", spire: "spire", rime: "rime", deep: "deep", cistern: "cistern" };
+  const bdOn = () => artOn() && SETTINGS.backdrops !== "off";
+  // Large or high-DPI screens get the 2560-wide layers where an area has them, drawn at screen resolution behind
+  // the pixel buffer; everything else (phones included) gets the 704-wide layers, drawn into the buffer as before.
+  // Only the set that is used is ever requested.
+  function bdLayers(area) {
+    const key = BD_AREA[area], m = key && BD.list[key]; if (!m || !m.layers || !m.layers.length) return null;
+    const hd = artBig() && !!m.layers_hd && m.layers_hd.length === m.layers.length, id = key + (hd ? "@hd" : "");
+    const imgs = BD.imgs[id] || (BD.imgs[id] = (hd ? m.layers_hd : m.layers).map(f => { const im = new Image(); im.src = ART.base + f; return im; }));
+    if (!imgs.every(im => im.complete && im.naturalWidth)) return null;   // all of them or none, so a half-loaded scene never shows
+    imgs.hd = hd; return imgs;
+  }
+  // a gentle drift apart for depth; none with reduced motion or with Settings > Effects: Light
+  const bdDriftOn = () => !REDUCED && SETTINGS.effects !== "light";
+  const bdDrift = depth => bdDriftOn() ? Math.sin(time * 0.09) * 12 * depth : 0;
+  const BD_GROUND = 114, BD_W = 352, BD_H = 120;
+  let bdHi = null, bdDriftMax = 0;
+  function drawBackdrop(g2, area) {
+    const L = bdOn() && bdLayers(area); if (!L) return false;
+    bdDriftMax = 0;
+    const at = L.map((im, i) => { const depth = L.length > 1 ? i / (L.length - 1) : 0.5, d = bdDrift(depth); bdDriftMax = Math.max(bdDriftMax, Math.abs(d)); return -16 + d; });
+    if (L.hd) {   // leave a hole in the buffer; the layers go onto the screen canvas under it (see renderBattle below)
+      const tr = g2.getTransform(); g2.clearRect(-16, BD_GROUND - BD_H, BD_W, BD_H); bdHi = { L, at, dx: tr.e, dy: tr.f };
+    } else {
+      const smooth = g2.imageSmoothingEnabled; g2.imageSmoothingEnabled = true;
+      L.forEach((im, i) => g2.drawImage(im, Math.round(at[i]), BD_GROUND - BD_H, BD_W, BD_H));
+      g2.imageSmoothingEnabled = smooth;
+    }
+    const fade = g2.createLinearGradient(0, BD_GROUND - 16, 0, BD_GROUND + 2);   // settle the painting onto the drawn ground
+    fade.addColorStop(0, "rgba(10,8,22,0)"); fade.addColorStop(1, "rgba(10,8,22,.45)");
+    g2.fillStyle = fade; g2.fillRect(-10, BD_GROUND - 16, VIEW_W + 20, 18);
+    return true;
+  }
+  // Something to draw under the pixel buffer this frame (the HD backdrop, or a cutscene's painting in 0909): it goes on
+  // the screen canvas just before the buffer, in the same rectangle (inset above a covering panel, see 0820).
+  let underBuf = null;
+  const _drawImageUnder = ctx.drawImage;
+  ctx.drawImage = function (img, ...a) {
+    if (img === buf && underBuf && (a.length === 4 || a.length === 8)) {
+      const u = underBuf, d0 = a.length === 4 ? a : a.slice(4);
+      underBuf = null;
+      if (d0[0] === 0 && d0[1] === 0 && d0[2] === canvas.width && d0[3] === canvas.height) {
+        let d = [0, 0, canvas.width, canvas.height];
+        if (VP.inset) { ctx.fillStyle = "#0b0916"; ctx.fillRect(0, 0, canvas.width, canvas.height); d = [VP.ox, VP.oy, VIEW_W * VP.k, VIEW_H * VP.k]; }
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+        ctx.beginPath(); ctx.rect(...d); ctx.clip(); u(...d); ctx.restore();
+        return a.length === 4 ? _drawImageUnder.call(ctx, img, ...d) : _drawImageUnder.call(ctx, img, a[0], a[1], a[2], a[3], ...d);
+      }
+    }
+    return _drawImageUnder.call(ctx, img, ...a);
+  };
+  const _renderBattleBd = renderBattle;
+  renderBattle = function () {
+    bdHi = null; _renderBattleBd();
+    if (!bdHi) return;
+    const { L, at, dx, dy } = bdHi;
+    underBuf = (x, y, w, h) => {
+      const k = w / VIEW_W; ctx.fillStyle = "#0a0816"; ctx.fillRect(x, y, w, h);
+      L.forEach((im, i) => ctx.drawImage(im, x + (at[i] + dx) * k, y + (BD_GROUND - BD_H + dy) * k, BD_W * k, BD_H * k));
+    };
+  };
+  let bdShown = null;
+  const _battleSkyFxBd = battleSkyFx;
+  battleSkyFx = function (g2, area) { bdShown = drawBackdrop(g2, area) ? BD_AREA[area] : null; _battleSkyFxBd(g2, area); };
+  try {
+    if (location.protocol !== "file:") fetch(ART.base + "manifest.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(m => { if (m && m.backdrops) BD.list = m.backdrops; }).catch(() => {});
+  } catch { /* no fetch */ }
+  // Settings: a switch for the painted backdrops under Illustrations, and their painters in the credits
+  const _showSettingsBd = showSettings;
+  showSettings = function (focusKey) {
+    _showSettingsBd(focusKey);
+    if (!ART.ready || !Object.keys(BD.list).length) return;
+    const panel = $("pausePanel"), anchor = panel && panel.querySelector('[data-set="illustrations"]'); if (!anchor) return;
+    const row = document.createElement("div"), on = SETTINGS.backdrops !== "off";
+    row.innerHTML = `<div class="setrow"><span>Battle backdrops</span><div class="seg"><button type="button" data-set="backdrops" data-v="on" class="${on ? "on" : ""}">Painted</button><button type="button" data-set="backdrops" data-v="off" class="${on ? "" : "on"}">Drawn</button></div><span></span></div>`;
+    anchor.closest(".setrow").parentNode.after(row);
+    const ul = panel.querySelector("details.credits ul");
+    if (ul) ul.insertAdjacentHTML("beforeend", Object.entries(BD.list).flatMap(([k, m]) => (m.credits || []).map(c =>
+      `<li>Battle backdrop, ${escRec(k)}: "${escRec(c.title)}" by ${escRec(c.author)}, ${escRec(c.license)}${c.url ? ` (<a href="${escRec(c.url)}" target="_blank" rel="noopener">source</a>)` : ""}</li>`)).join(""));
+    if (focusKey === "backdrops") { const f = panel.querySelector('[data-set="backdrops"].on'); if (f) f.focus({ preventScroll: true }); }
+  };
+  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), {
+    backdrops: () => ({ list: Object.keys(BD.list), shown: bdShown, hd: !!bdHi, drift: bdDriftOn(), driftNow: bdDriftMax, layers: bdShown && BD.list[bdShown] ? BD.list[bdShown].layers.length : 0,
+      loaded: Object.keys(BD.imgs).filter(k => BD.imgs[k].every(im => im.complete && im.naturalWidth)).map(k => k.replace("@hd", "")) }),
+    arrival: () => ({ art: $("banner").dataset.art || null, cls: $("banner").classList.contains("art") }),
+    arrivalKey: name => ARRIVAL_ART[name] || null,
+  }), 0);
+  // ================================================================== MORE PICTURES: CUTSCENES, THE TITLE, MORE PLACES
+  // More uses for salt-road/art, all optional like the rest (without the folder, or with Illustrations off, nothing
+  // changes). Cutscenes show a painting behind their pixel shots, boss entrances stand in front of a painting of their
+  // place, the title screen pans slowly across a wide painting, and more regions and battle areas have pictures.
+  // Nothing here is fetched up front: a picture loads when it is needed, and at idle the next likely one is fetched.
+
+  // new arrival cards (a folder without them falls back to the older picture of the same place, or to none)
+  Object.assign(ARRIVAL_ART, {
+    "The Cutters' Quarry": "arr_quarry", "The Ice House": "arr_icehouse", "The Frozen Lake": "arr_frozenlake", "The Long Cold": "arr_frozenlake",
+    "The Ledger Vault": "arr_ledger", "Corvin's Vault": "arr_ledger", "The Reeds": "arr_reeds", "The Reed-Boat Ruins": "arr_reeds", "Reedholm": "arr_reeds",
+    "Tollhouse No. 4": "arr_oru", "Oru": "arr_oru", "Gates of Oru": "arr_oru", "The Dune Sea": "arr_dunesea", "The Old Riverbed": "arr_riverbed",
+    "The Salt Galleries": "arr_galleries", "The Sluice Works": "arr_galleries",
+  });
+  Object.assign(ART_FALLBACK, {
+    arr_quarry: "drysea", arr_icehouse: "rime", arr_frozenlake: "rime", arr_ledger: "ch12_king", arr_reeds: "ch8_marsh", arr_oru: "ch7_city",
+    arr_dunesea: "drysea", arr_riverbed: "arr_lowwater", arr_galleries: "ch12_king", cine_maru: "ch11_spire", cine_deepwater: "ch12_king",
+    cine_moon: "end_sleep", cine_teodor: "home", cine_night: "nightsky",
+  });
+  // every battle area now has a painted backdrop where the folder has one
+  Object.assign(BD_AREA, { cathedral: "cathedral", gate: "gate", oru: "oru", hall: "hall", marsh: "marsh", spireIn: "spireIn", shrine: "shrine", icehouse: "icehouse", river: "river", weir: "weir", vault: "vault" });
+
+  // ---- pictures, loaded once and only when wanted
+  const PIC = new Map();
+  function pic(url) {
+    if (!url) return null;
+    let im = PIC.get(url); if (!im) { im = new Image(); im.decoding = "async"; im.src = url; PIC.set(url, im); }
+    return im;
+  }
+  const picReady = im => !!im && im.complete && im.naturalWidth > 0;
+
+  // ---- cutscenes: a painting behind the shots
+  // The shots are the game's own pixel art. With a painting behind them, their drawn sky and walls (PX.bands) are left
+  // out, the buffer is cleared instead of filled black, and the painting is drawn underneath at screen resolution,
+  // slowly closing in (held still with reduced motion). Characters, rain, light and the letterbox stay as they were.
+  const CINE_ART = new Map([
+    [CINE_BEFORE.maru_scene0.shots, "ch2_well"], [CINE_BEFORE.mother_scene.shots, "ch3_grove"], [CINE_BEFORE.choir_scene.shots, "ch4_cathedral"],
+    [CINE_BEFORE.quill_scene.shots, "arr_ledger"], [CINE_BEFORE.maw_scene.shots, "ch9_coast"], [CINE_BEFORE.vela_scene.shots, "ch11_spire"],
+    [CINE_BEFORE.corvin_scene.shots, "arr_galleries"], [CINE_BEFORE.wyrm_scene0.shots, "arr_riverbed"], [CINE_BEFORE.gulp_scene.shots, "ch8_marsh"],
+    [MARU_SONG, "cine_maru"], [ROOK_LAST, "ch8_marsh"], [REN_DOOR, "cine_deepwater"], [HOLLIS_UNMASKED, "cine_moon"], [KING_RISES, "cine_deepwater"],
+    [SALT_CHILD, "cine_night"], [CINE_BEFORE.hermit5_0.shots, "cine_teodor"], [CINE_BEFORE.love_h3_0.shots, "cine_moon"], [CINE_BEFORE.gulp_love0.shots, "ch8_marsh"],
+    [CROWN_END, "end_crown"], [KEEPER_END, "end_keeper"],
+  ]);
+  let cineArt = null, cinePainting = false;
+  const cinePic = () => cineArt && artOn() ? pic(artUrl(cineArt)) : null;
+  const _bandsCine = PX.bands;
+  PX.bands = function (...a) { if (!cinePainting) _bandsCine.apply(this, a); };
+  // a boss entrance's drawn place (AREA_BG) is left out entirely when its painting is behind it
+  for (const k of Object.keys(AREA_BG)) { const f = AREA_BG[k]; AREA_BG[k] = function (...a) { if (!cinePainting) f.apply(this, a); }; }
+  const paintedShot = new WeakSet();
+  function paintShots(shots) {
+    for (const s of shots) {
+      if (paintedShot.has(s) || typeof s.draw !== "function") continue;
+      const draw = s.draw; paintedShot.add(s);
+      s.draw = function (g2, t, k) {
+        if (!(cine && picReady(cinePic()))) return draw.call(this, g2, t, k);
+        g2.clearRect(-20, -20, VIEW_W + 40, VIEW_H + 40);
+        cinePainting = true; try { draw.call(this, g2, t, k); } finally { cinePainting = false; }
+      };
+    }
+  }
+  for (const shots of CINE_ART.keys()) paintShots(shots);
+  const _playCineArt = playCine;
+  playCine = function (shots, done, ...rest) {
+    cineArt = (shots && CINE_ART.get(shots)) || null;
+    if (cineArt) pic(artUrl(cineArt));
+    return _playCineArt(shots, done, ...rest);
+  };
+  const _renderCineArt = render;
+  render = function () {
+    underBuf = null;
+    const im = cine && !battle && cine.shots[cine.i] && cinePic();
+    if (picReady(im)) {   // the painting goes under the shot's buffer, which is clear where the shot drew no wall or sky
+      const prog = REDUCED ? 0 : Math.min(1, (cine.i + Math.min(1, cine.t / (cine.shots[cine.i].dur || 1))) / cine.shots.length);
+      underBuf = (x, y, W, H) => {
+        const z = 1.02 + prog * 0.06, s = Math.max(W / im.naturalWidth, H / im.naturalHeight) * z, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+        ctx.fillStyle = "#000"; ctx.fillRect(x, y, W, H);
+        ctx.drawImage(im, x + (W - dw) / 2, y + (H - dh) / 2, dw, dh);
+        ctx.fillStyle = "rgba(10,8,22,.3)"; ctx.fillRect(x, y, W, H);   // a little dimmer, so the figures stand out
+      };
+    }
+    _renderCineArt();
+  };
+
+  // ---- the title: a slow pan across a wide painting, under the title's own veil
+  const titlePanStyle = document.createElement("style");
+  titlePanStyle.textContent = `#title.pan { background-size: 100% 100%, auto 100% !important; background-repeat: no-repeat; animation: titlePan 70s ease-in-out infinite alternate; }
+    @keyframes titlePan { from { background-position: center, 0% 50%; } to { background-position: center, 100% 50%; } }
+    @media (prefers-reduced-motion: reduce) { #title.pan { animation: none; background-position: center, 50% 50%; } }`;
+  document.head.appendChild(titlePanStyle);
+  const TITLE_VEIL = "radial-gradient(ellipse at 50% 42%, rgba(10,8,22,.45), rgba(10,8,22,.7) 60%, rgba(10,8,22,.92))";
+  titleArt = function () {
+    const el = $("title"); if (!el) return;
+    const t = ART.title, url = t && artOn() ? ART.base + artFile(t) : null;
+    if (!url) { if (el.classList.contains("pan")) { el.style.backgroundImage = ""; el.classList.remove("pan"); } return; }
+    if (el.dataset.pan === url) return;
+    el.dataset.pan = url; el.style.backgroundImage = `${TITLE_VEIL}, url("${url}")`; el.classList.add("pan");
+  };
+  const _showSettingsTitle = showSettings;
+  showSettings = function (focusKey) {
+    _showSettingsTitle(focusKey);
+    const panel = $("pausePanel"), ul = panel && panel.querySelector("details.credits ul"), t = ART.title;
+    if (ul && t && ART.ready) ul.insertAdjacentHTML("beforeend", `<li>Title picture: "${escRec(t.title)}" by ${escRec(t.author)}, ${escRec(t.license)}${t.url ? ` (<a href="${escRec(t.url)}" target="_blank" rel="noopener">source</a>)` : ""}</li>`);
+  };
+  setInterval(() => { if (ART.ready) titleArt(); }, 1000);   // follows the Illustrations switch
+
+  // ---- at idle, fetch the next likely picture: the next chapter's card, the arrival card of the region the courier is
+  // walking towards, and the battle backdrop of the ground underfoot (one a time, never twice)
+  const prefetched = new Set();
+  function nextLikely() {
+    const out = [];
+    try {
+      const gl = goal(), ch = String(gl.ch || ""), title = ch.split(" · ")[1] || "", k = artKey(ch.split(" · ")[0], title);
+      if (k) out.push(artUrl(k));
+      if (gl.x != null) { const r = REGIONS.find(r => gl.x >= r.x0 && gl.x <= r.x1 && gl.y >= r.y0 && gl.y <= r.y1); if (r && ARRIVAL_ART[r.name]) out.push(artUrl(ARRIVAL_ART[r.name])); }
+      const area = BD_AREA[areaAt(Math.floor(G.px / TILE), Math.floor(G.py / TILE))], m = area && BD.list[area];
+      if (m && bdOn()) out.push(...((artBig() && m.layers_hd && m.layers_hd.length === m.layers.length) ? m.layers_hd : m.layers).map(f => ART.base + f));
+    } catch { /* not in play yet */ }
+    return out.filter(Boolean);
+  }
+  const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 4000 }) : f => setTimeout(f, 500);
+  function prefetchTick() {
+    if (ART.ready && artOn() && mode === "play" && !battle && !cine) {
+      const url = nextLikely().find(u => !prefetched.has(u));
+      if (url) { prefetched.add(url); pic(url); }
+    }
+    setTimeout(() => idle(prefetchTick), 6000);
+  }
+  setTimeout(() => idle(prefetchTick), 8000);
+
+  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), {
+    morePics: () => ({ cineArt, cinePainted: !!(cine && picReady(cinePic())), title: $("title").classList.contains("pan") ? $("title").dataset.pan : null, prefetched: [...prefetched], fetched: [...PIC.keys()] }),
+    cineArtFor: k => { const S = { butcher: CINE_BEFORE.maru_scene0.shots, maru: MARU_SONG, king: KING_RISES, salt: SALT_CHILD, crown: CROWN_END }[k]; return S ? CINE_ART.get(S) || null : null; },
+  }), 0);
   // ================================================================== A FINISHED GAME STAYS FINISHED
   // At an ending the game hands its gear and tempering back as coin (for New Game+) and deletes the save. Daily
   // tasks, gifts and renown kept saving afterwards, which wrote that stripped game back: a reload offered "Continue"
