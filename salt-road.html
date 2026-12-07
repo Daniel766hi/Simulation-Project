@@ -16313,8 +16313,9 @@
     if (/ending|Ending|In memory/.test(k)) return "ending";
     return null;
   }
-  // a large screen gets the 2560-wide version where there is one
-  const artBig = () => Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) > 1900;
+  // a large or high-DPI screen gets the 2560-wide version where there is one; a phone (under 600 CSS pixels on its short
+  // side) always gets the 1600-wide one, however dense its pixels
+  const artBig = () => Math.min(window.innerWidth, window.innerHeight) >= 600 && Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) > 1900;
   const artFile = m => (artBig() && m.file_hd) || m.file;
   function artUrl(key) {
     for (let k = key, n = 0; k && n < 4; k = ART_FALLBACK[k], n++) if (ART.cards[k]) return ART.base + artFile(ART.cards[k]);
@@ -16344,11 +16345,12 @@
   const artStyle = document.createElement("style");
   artStyle.textContent = `#card.art, #title.art { animation: artIn 1.6s ease-out both; } @keyframes artIn { from { background-size: cover, cover; filter: brightness(.4); } to { filter: none; } }`;
   document.head.appendChild(artStyle);
-  function titleArt() { /* the title screen keeps the game's own pixel scene */ }
+  let titleArt = () => {};   // the title's slow pan over a wide picture (0909)
   try {
     if (location.protocol !== "file:") fetch(ART.base + "manifest.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(m => {
-      if (!m || !m.cards) return; ART.cards = m.cards; ART.ready = Object.keys(m.cards).length > 0; titleArt();
-      for (const k of Object.keys(ART.cards)) { const im = new Image(); im.src = ART.base + artFile(ART.cards[k]); }   // warm the cache so a card's picture is there when it opens
+      if (!m || !m.cards) return; ART.cards = m.cards; ART.title = m.title || null; ART.ready = Object.keys(m.cards).length > 0; titleArt();
+      // nothing else is fetched up front: a picture loads when its card, banner or battle needs it, and the next
+      // likely one is fetched at idle (see 0909)
     }).catch(() => {});
   } catch { /* no fetch */ }
   // Settings: the switch, and the pictures in the credits
@@ -16400,25 +16402,65 @@
   const BD = { list: {}, imgs: {} };
   const BD_AREA = { flats: "flats", oasis: "dunes", dunes: "dunes", coast: "coast", grove: "grove", spire: "spire", rime: "rime", deep: "deep", cistern: "cistern" };
   const bdOn = () => artOn() && SETTINGS.backdrops !== "off";
+  // Large or high-DPI screens get the 2560-wide layers where an area has them, drawn at screen resolution behind
+  // the pixel buffer; everything else (phones included) gets the 704-wide layers, drawn into the buffer as before.
+  // Only the set that is used is ever requested.
   function bdLayers(area) {
     const key = BD_AREA[area], m = key && BD.list[key]; if (!m || !m.layers || !m.layers.length) return null;
-    const imgs = BD.imgs[key] || (BD.imgs[key] = m.layers.map(f => { const im = new Image(); im.src = ART.base + f; return im; }));
-    return imgs.every(im => im.complete && im.naturalWidth) ? imgs : null;   // all of them or none, so a half-loaded scene never shows
+    const hd = artBig() && !!m.layers_hd && m.layers_hd.length === m.layers.length, id = key + (hd ? "@hd" : "");
+    const imgs = BD.imgs[id] || (BD.imgs[id] = (hd ? m.layers_hd : m.layers).map(f => { const im = new Image(); im.src = ART.base + f; return im; }));
+    if (!imgs.every(im => im.complete && im.naturalWidth)) return null;   // all of them or none, so a half-loaded scene never shows
+    imgs.hd = hd; return imgs;
   }
+  // a gentle drift apart for depth; none with reduced motion or with Settings > Effects: Light
+  const bdDriftOn = () => !REDUCED && SETTINGS.effects !== "light";
+  const bdDrift = depth => bdDriftOn() ? Math.sin(time * 0.09) * 12 * depth : 0;
   const BD_GROUND = 114, BD_W = 352, BD_H = 120;
+  let bdHi = null, bdDriftMax = 0;
   function drawBackdrop(g2, area) {
     const L = bdOn() && bdLayers(area); if (!L) return false;
-    const smooth = g2.imageSmoothingEnabled; g2.imageSmoothingEnabled = true;
-    L.forEach((im, i) => {
-      const depth = L.length > 1 ? i / (L.length - 1) : 0.5, drift = REDUCED ? 0 : Math.sin(time * 0.09) * 12 * depth;
-      g2.drawImage(im, Math.round(-16 + drift), BD_GROUND - BD_H, BD_W, BD_H);
-    });
-    g2.imageSmoothingEnabled = smooth;
+    bdDriftMax = 0;
+    const at = L.map((im, i) => { const depth = L.length > 1 ? i / (L.length - 1) : 0.5, d = bdDrift(depth); bdDriftMax = Math.max(bdDriftMax, Math.abs(d)); return -16 + d; });
+    if (L.hd) {   // leave a hole in the buffer; the layers go onto the screen canvas under it (see renderBattle below)
+      const tr = g2.getTransform(); g2.clearRect(-16, BD_GROUND - BD_H, BD_W, BD_H); bdHi = { L, at, dx: tr.e, dy: tr.f };
+    } else {
+      const smooth = g2.imageSmoothingEnabled; g2.imageSmoothingEnabled = true;
+      L.forEach((im, i) => g2.drawImage(im, Math.round(at[i]), BD_GROUND - BD_H, BD_W, BD_H));
+      g2.imageSmoothingEnabled = smooth;
+    }
     const fade = g2.createLinearGradient(0, BD_GROUND - 16, 0, BD_GROUND + 2);   // settle the painting onto the drawn ground
     fade.addColorStop(0, "rgba(10,8,22,0)"); fade.addColorStop(1, "rgba(10,8,22,.45)");
     g2.fillStyle = fade; g2.fillRect(-10, BD_GROUND - 16, VIEW_W + 20, 18);
     return true;
   }
+  // Something to draw under the pixel buffer this frame (the HD backdrop, or a cutscene's painting in 0909): it goes on
+  // the screen canvas just before the buffer, in the same rectangle (inset above a covering panel, see 0820).
+  let underBuf = null;
+  const _drawImageUnder = ctx.drawImage;
+  ctx.drawImage = function (img, ...a) {
+    if (img === buf && underBuf && (a.length === 4 || a.length === 8)) {
+      const u = underBuf, d0 = a.length === 4 ? a : a.slice(4);
+      underBuf = null;
+      if (d0[0] === 0 && d0[1] === 0 && d0[2] === canvas.width && d0[3] === canvas.height) {
+        let d = [0, 0, canvas.width, canvas.height];
+        if (VP.inset) { ctx.fillStyle = "#0b0916"; ctx.fillRect(0, 0, canvas.width, canvas.height); d = [VP.ox, VP.oy, VIEW_W * VP.k, VIEW_H * VP.k]; }
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+        ctx.beginPath(); ctx.rect(...d); ctx.clip(); u(...d); ctx.restore();
+        return a.length === 4 ? _drawImageUnder.call(ctx, img, ...d) : _drawImageUnder.call(ctx, img, a[0], a[1], a[2], a[3], ...d);
+      }
+    }
+    return _drawImageUnder.call(ctx, img, ...a);
+  };
+  const _renderBattleBd = renderBattle;
+  renderBattle = function () {
+    bdHi = null; _renderBattleBd();
+    if (!bdHi) return;
+    const { L, at, dx, dy } = bdHi;
+    underBuf = (x, y, w, h) => {
+      const k = w / VIEW_W; ctx.fillStyle = "#0a0816"; ctx.fillRect(x, y, w, h);
+      L.forEach((im, i) => ctx.drawImage(im, x + (at[i] + dx) * k, y + (BD_GROUND - BD_H + dy) * k, BD_W * k, BD_H * k));
+    };
+  };
   let bdShown = null;
   const _battleSkyFxBd = battleSkyFx;
   battleSkyFx = function (g2, area) { bdShown = drawBackdrop(g2, area) ? BD_AREA[area] : null; _battleSkyFxBd(g2, area); };
@@ -16440,9 +16482,143 @@
     if (focusKey === "backdrops") { const f = panel.querySelector('[data-set="backdrops"].on'); if (f) f.focus({ preventScroll: true }); }
   };
   setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), {
-    backdrops: () => ({ list: Object.keys(BD.list), shown: bdShown, loaded: Object.keys(BD.imgs).filter(k => BD.imgs[k].every(im => im.complete && im.naturalWidth)) }),
+    backdrops: () => ({ list: Object.keys(BD.list), shown: bdShown, hd: !!bdHi, drift: bdDriftOn(), driftNow: bdDriftMax, layers: bdShown && BD.list[bdShown] ? BD.list[bdShown].layers.length : 0,
+      loaded: Object.keys(BD.imgs).filter(k => BD.imgs[k].every(im => im.complete && im.naturalWidth)).map(k => k.replace("@hd", "")) }),
     arrival: () => ({ art: $("banner").dataset.art || null, cls: $("banner").classList.contains("art") }),
     arrivalKey: name => ARRIVAL_ART[name] || null,
+  }), 0);
+  // ================================================================== MORE PICTURES: CUTSCENES, THE TITLE, MORE PLACES
+  // More uses for salt-road/art, all optional like the rest (without the folder, or with Illustrations off, nothing
+  // changes). Cutscenes show a painting behind their pixel shots, boss entrances stand in front of a painting of their
+  // place, the title screen pans slowly across a wide painting, and more regions and battle areas have pictures.
+  // Nothing here is fetched up front: a picture loads when it is needed, and at idle the next likely one is fetched.
+
+  // new arrival cards (a folder without them falls back to the older picture of the same place, or to none)
+  Object.assign(ARRIVAL_ART, {
+    "The Cutters' Quarry": "arr_quarry", "The Ice House": "arr_icehouse", "The Frozen Lake": "arr_frozenlake", "The Long Cold": "arr_frozenlake",
+    "The Ledger Vault": "arr_ledger", "Corvin's Vault": "arr_ledger", "The Reeds": "arr_reeds", "The Reed-Boat Ruins": "arr_reeds", "Reedholm": "arr_reeds",
+    "Tollhouse No. 4": "arr_oru", "Oru": "arr_oru", "Gates of Oru": "arr_oru", "The Dune Sea": "arr_dunesea", "The Old Riverbed": "arr_riverbed",
+    "The Salt Galleries": "arr_galleries", "The Sluice Works": "arr_galleries",
+  });
+  Object.assign(ART_FALLBACK, {
+    arr_quarry: "drysea", arr_icehouse: "rime", arr_frozenlake: "rime", arr_ledger: "ch12_king", arr_reeds: "ch8_marsh", arr_oru: "ch7_city",
+    arr_dunesea: "drysea", arr_riverbed: "arr_lowwater", arr_galleries: "ch12_king", cine_maru: "ch11_spire", cine_deepwater: "ch12_king",
+    cine_moon: "end_sleep", cine_teodor: "home", cine_night: "nightsky",
+  });
+  // every battle area now has a painted backdrop where the folder has one
+  Object.assign(BD_AREA, { cathedral: "cathedral", gate: "gate", oru: "oru", hall: "hall", marsh: "marsh", spireIn: "spireIn", shrine: "shrine", icehouse: "icehouse", river: "river", weir: "weir", vault: "vault" });
+
+  // ---- pictures, loaded once and only when wanted
+  const PIC = new Map();
+  function pic(url) {
+    if (!url) return null;
+    let im = PIC.get(url); if (!im) { im = new Image(); im.decoding = "async"; im.src = url; PIC.set(url, im); }
+    return im;
+  }
+  const picReady = im => !!im && im.complete && im.naturalWidth > 0;
+
+  // ---- cutscenes: a painting behind the shots
+  // The shots are the game's own pixel art. With a painting behind them, their drawn sky and walls (PX.bands) are left
+  // out, the buffer is cleared instead of filled black, and the painting is drawn underneath at screen resolution,
+  // slowly closing in (held still with reduced motion). Characters, rain, light and the letterbox stay as they were.
+  const CINE_ART = new Map([
+    [CINE_BEFORE.maru_scene0.shots, "ch2_well"], [CINE_BEFORE.mother_scene.shots, "ch3_grove"], [CINE_BEFORE.choir_scene.shots, "ch4_cathedral"],
+    [CINE_BEFORE.quill_scene.shots, "arr_ledger"], [CINE_BEFORE.maw_scene.shots, "ch9_coast"], [CINE_BEFORE.vela_scene.shots, "ch11_spire"],
+    [CINE_BEFORE.corvin_scene.shots, "arr_galleries"], [CINE_BEFORE.wyrm_scene0.shots, "arr_riverbed"], [CINE_BEFORE.gulp_scene.shots, "ch8_marsh"],
+    [MARU_SONG, "cine_maru"], [ROOK_LAST, "ch8_marsh"], [REN_DOOR, "cine_deepwater"], [HOLLIS_UNMASKED, "cine_moon"], [KING_RISES, "cine_deepwater"],
+    [SALT_CHILD, "cine_night"], [CINE_BEFORE.hermit5_0.shots, "cine_teodor"], [CINE_BEFORE.love_h3_0.shots, "cine_moon"], [CINE_BEFORE.gulp_love0.shots, "ch8_marsh"],
+    [CROWN_END, "end_crown"], [KEEPER_END, "end_keeper"],
+  ]);
+  let cineArt = null, cinePainting = false;
+  const cinePic = () => cineArt && artOn() ? pic(artUrl(cineArt)) : null;
+  const _bandsCine = PX.bands;
+  PX.bands = function (...a) { if (!cinePainting) _bandsCine.apply(this, a); };
+  // a boss entrance's drawn place (AREA_BG) is left out entirely when its painting is behind it
+  for (const k of Object.keys(AREA_BG)) { const f = AREA_BG[k]; AREA_BG[k] = function (...a) { if (!cinePainting) f.apply(this, a); }; }
+  const paintedShot = new WeakSet();
+  function paintShots(shots) {
+    for (const s of shots) {
+      if (paintedShot.has(s) || typeof s.draw !== "function") continue;
+      const draw = s.draw; paintedShot.add(s);
+      s.draw = function (g2, t, k) {
+        if (!(cine && picReady(cinePic()))) return draw.call(this, g2, t, k);
+        g2.clearRect(-20, -20, VIEW_W + 40, VIEW_H + 40);
+        cinePainting = true; try { draw.call(this, g2, t, k); } finally { cinePainting = false; }
+      };
+    }
+  }
+  for (const shots of CINE_ART.keys()) paintShots(shots);
+  const _playCineArt = playCine;
+  playCine = function (shots, done, ...rest) {
+    cineArt = (shots && CINE_ART.get(shots)) || null;
+    if (cineArt) pic(artUrl(cineArt));
+    return _playCineArt(shots, done, ...rest);
+  };
+  const _renderCineArt = render;
+  render = function () {
+    underBuf = null;
+    const im = cine && !battle && cine.shots[cine.i] && cinePic();
+    if (picReady(im)) {   // the painting goes under the shot's buffer, which is clear where the shot drew no wall or sky
+      const prog = REDUCED ? 0 : Math.min(1, (cine.i + Math.min(1, cine.t / (cine.shots[cine.i].dur || 1))) / cine.shots.length);
+      underBuf = (x, y, W, H) => {
+        const z = 1.02 + prog * 0.06, s = Math.max(W / im.naturalWidth, H / im.naturalHeight) * z, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+        ctx.fillStyle = "#000"; ctx.fillRect(x, y, W, H);
+        ctx.drawImage(im, x + (W - dw) / 2, y + (H - dh) / 2, dw, dh);
+        ctx.fillStyle = "rgba(10,8,22,.3)"; ctx.fillRect(x, y, W, H);   // a little dimmer, so the figures stand out
+      };
+    }
+    _renderCineArt();
+  };
+
+  // ---- the title: a slow pan across a wide painting, under the title's own veil
+  const titlePanStyle = document.createElement("style");
+  titlePanStyle.textContent = `#title.pan { background-size: 100% 100%, auto 100% !important; background-repeat: no-repeat; animation: titlePan 70s ease-in-out infinite alternate; }
+    @keyframes titlePan { from { background-position: center, 0% 50%; } to { background-position: center, 100% 50%; } }
+    @media (prefers-reduced-motion: reduce) { #title.pan { animation: none; background-position: center, 50% 50%; } }`;
+  document.head.appendChild(titlePanStyle);
+  const TITLE_VEIL = "radial-gradient(ellipse at 50% 42%, rgba(10,8,22,.45), rgba(10,8,22,.7) 60%, rgba(10,8,22,.92))";
+  titleArt = function () {
+    const el = $("title"); if (!el) return;
+    const t = ART.title, url = t && artOn() ? ART.base + artFile(t) : null;
+    if (!url) { if (el.classList.contains("pan")) { el.style.backgroundImage = ""; el.classList.remove("pan"); } return; }
+    if (el.dataset.pan === url) return;
+    el.dataset.pan = url; el.style.backgroundImage = `${TITLE_VEIL}, url("${url}")`; el.classList.add("pan");
+  };
+  const _showSettingsTitle = showSettings;
+  showSettings = function (focusKey) {
+    _showSettingsTitle(focusKey);
+    const panel = $("pausePanel"), ul = panel && panel.querySelector("details.credits ul"), t = ART.title;
+    if (ul && t && ART.ready) ul.insertAdjacentHTML("beforeend", `<li>Title picture: "${escRec(t.title)}" by ${escRec(t.author)}, ${escRec(t.license)}${t.url ? ` (<a href="${escRec(t.url)}" target="_blank" rel="noopener">source</a>)` : ""}</li>`);
+  };
+  setInterval(() => { if (ART.ready) titleArt(); }, 1000);   // follows the Illustrations switch
+
+  // ---- at idle, fetch the next likely picture: the next chapter's card, the arrival card of the region the courier is
+  // walking towards, and the battle backdrop of the ground underfoot (one a time, never twice)
+  const prefetched = new Set();
+  function nextLikely() {
+    const out = [];
+    try {
+      const gl = goal(), ch = String(gl.ch || ""), title = ch.split(" · ")[1] || "", k = artKey(ch.split(" · ")[0], title);
+      if (k) out.push(artUrl(k));
+      if (gl.x != null) { const r = REGIONS.find(r => gl.x >= r.x0 && gl.x <= r.x1 && gl.y >= r.y0 && gl.y <= r.y1); if (r && ARRIVAL_ART[r.name]) out.push(artUrl(ARRIVAL_ART[r.name])); }
+      const area = BD_AREA[areaAt(Math.floor(G.px / TILE), Math.floor(G.py / TILE))], m = area && BD.list[area];
+      if (m && bdOn()) out.push(...((artBig() && m.layers_hd && m.layers_hd.length === m.layers.length) ? m.layers_hd : m.layers).map(f => ART.base + f));
+    } catch { /* not in play yet */ }
+    return out.filter(Boolean);
+  }
+  const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 4000 }) : f => setTimeout(f, 500);
+  function prefetchTick() {
+    if (ART.ready && artOn() && mode === "play" && !battle && !cine) {
+      const url = nextLikely().find(u => !prefetched.has(u));
+      if (url) { prefetched.add(url); pic(url); }
+    }
+    setTimeout(() => idle(prefetchTick), 6000);
+  }
+  setTimeout(() => idle(prefetchTick), 8000);
+
+  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), {
+    morePics: () => ({ cineArt, cinePainted: !!(cine && picReady(cinePic())), title: $("title").classList.contains("pan") ? $("title").dataset.pan : null, prefetched: [...prefetched], fetched: [...PIC.keys()] }),
+    cineArtFor: k => { const S = { butcher: CINE_BEFORE.maru_scene0.shots, maru: MARU_SONG, king: KING_RISES, salt: SALT_CHILD, crown: CROWN_END }[k]; return S ? CINE_ART.get(S) || null : null; },
   }), 0);
   // ================================================================== A FINISHED GAME STAYS FINISHED
   // At an ending the game hands its gear and tempering back as coin (for New Game+) and deletes the save. Daily

@@ -24,8 +24,9 @@
     if (/ending|Ending|In memory/.test(k)) return "ending";
     return null;
   }
-  // a large screen gets the 2560-wide version where there is one
-  const artBig = () => Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) > 1900;
+  // a large or high-DPI screen gets the 2560-wide version where there is one; a phone (under 600 CSS pixels on its short
+  // side) always gets the 1600-wide one, however dense its pixels
+  const artBig = () => Math.min(window.innerWidth, window.innerHeight) >= 600 && Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1) > 1900;
   const artFile = m => (artBig() && m.file_hd) || m.file;
   function artUrl(key) {
     for (let k = key, n = 0; k && n < 4; k = ART_FALLBACK[k], n++) if (ART.cards[k]) return ART.base + artFile(ART.cards[k]);
@@ -55,11 +56,12 @@
   const artStyle = document.createElement("style");
   artStyle.textContent = `#card.art, #title.art { animation: artIn 1.6s ease-out both; } @keyframes artIn { from { background-size: cover, cover; filter: brightness(.4); } to { filter: none; } }`;
   document.head.appendChild(artStyle);
-  function titleArt() { /* the title screen keeps the game's own pixel scene */ }
+  let titleArt = () => {};   // the title's slow pan over a wide picture (0909)
   try {
     if (location.protocol !== "file:") fetch(ART.base + "manifest.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(m => {
-      if (!m || !m.cards) return; ART.cards = m.cards; ART.ready = Object.keys(m.cards).length > 0; titleArt();
-      for (const k of Object.keys(ART.cards)) { const im = new Image(); im.src = ART.base + artFile(ART.cards[k]); }   // warm the cache so a card's picture is there when it opens
+      if (!m || !m.cards) return; ART.cards = m.cards; ART.title = m.title || null; ART.ready = Object.keys(m.cards).length > 0; titleArt();
+      // nothing else is fetched up front: a picture loads when its card, banner or battle needs it, and the next
+      // likely one is fetched at idle (see 0909)
     }).catch(() => {});
   } catch { /* no fetch */ }
   // Settings: the switch, and the pictures in the credits

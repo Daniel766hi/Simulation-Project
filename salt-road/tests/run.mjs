@@ -26,7 +26,7 @@ const URL = `http://localhost:${server.address().port}/salt-road.html?skipprolog
 const browser = await chromium.launch();
 
 async function open(o = {}) {
-  const ctx = await browser.newContext({ viewport: o.vp || { width: 1280, height: 800 }, isMobile: !!o.mobile, hasTouch: !!o.mobile, reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ viewport: o.vp || { width: 1280, height: 800 }, isMobile: !!o.mobile, hasTouch: !!o.mobile, reducedMotion: o.motion ? "no-preference" : "reduce", ...(o.dpr ? { deviceScaleFactor: o.dpr } : {}) });
   if (o.blockStorage) await ctx.addInitScript(() => Object.defineProperty(window, "localStorage", { get() { throw new DOMException("blocked", "SecurityError"); } }));
   if (o.init) await ctx.addInitScript(o.init);
   const p = await ctx.newPage(), errs = [];
@@ -368,7 +368,10 @@ const SUITES = {
     const bd = await p.evaluate(() => window.__saltRoad.backdrops());
     ok(bd.list.length >= 6 && bd.shown === "rime", `a battle in the Rime is fought before its painted backdrop (${bd.list.length} areas)`);
     await p.evaluate(() => window.__saltRoad.flee()); await p.waitForTimeout(300); await p.clear();
-    await p.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "hall" })); await p.waitForTimeout(900);
+    await p.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "hall" })); await p.waitForTimeout(1500);
+    ok((await p.evaluate(() => window.__saltRoad.backdrops().shown)) === "hall", "the Guild Hall now has a painted backdrop too");
+    await p.evaluate(() => window.__saltRoad.flee()); await p.waitForTimeout(300); await p.clear();
+    await p.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "nowhere" })); await p.waitForTimeout(900);
     ok((await p.evaluate(() => window.__saltRoad.backdrops().shown)) === null, "a place without one keeps its drawn backdrop");
     await p.evaluate(() => window.__saltRoad.flee()); await p.waitForTimeout(300); await p.clear();
     await p.keyboard.press("Escape"); await p.click("#pauseMain [data-a=settings]"); await p.waitForTimeout(300);
@@ -385,7 +388,58 @@ const SUITES = {
     const q = await open({ vp: { width: 2560, height: 1440 } }); await q.start(); await q.waitForTimeout(800);
     const big = await q.evaluate(() => { const a = window.__saltRoad.art(); return [a.big, a.url("end_ring"), a.url("cistern")]; });
     ok(big[0] && /cards\/hd\/end_ring\.webp/.test(big[1]) && /cards\/cistern\.webp/.test(big[2]), "a large screen gets the 2560-wide pictures where they exist");
+    await q.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "vault" })); await q.waitForTimeout(2500);
+    const qb = await q.evaluate(() => window.__saltRoad.backdrops());
+    ok(qb.shown === "vault" && qb.hd, "on a large screen the vault's backdrop is drawn from its 2560-wide layers");
+    await q.evaluate(() => window.__saltRoad.flee()); await q.waitForTimeout(300);
     await noErrors(q); await q.done();
+    // every new picture is listed, and each one loads
+    const r = await open(); await r.waitForTimeout(800);
+    const NEW = ["arr_quarry", "arr_icehouse", "arr_frozenlake", "arr_ledger", "arr_reeds", "arr_oru", "arr_dunesea", "arr_riverbed", "arr_galleries", "cine_maru", "cine_deepwater", "cine_moon", "cine_teodor", "cine_night"];
+    const AREAS = ["cathedral", "gate", "oru", "hall", "marsh", "spireIn", "shrine", "icehouse", "river", "weir", "vault"];
+    const lst = await r.evaluate(() => ({ cards: window.__saltRoad.art().cards, bd: window.__saltRoad.backdrops().list }));
+    ok(NEW.every(k => lst.cards.includes(k)) && AREAS.every(a => lst.bd.includes(a)), `the new pictures (${NEW.length}) and backdrop areas (${AREAS.length}) are listed`);
+    ok(/title_wide/.test((await r.evaluate(() => window.__saltRoad.morePics().title)) || ""), "the title screen pans across its wide picture");
+    const early = await r.evaluate(() => performance.getEntriesByType("resource").map(e => e.name).filter(n => /\/art\/(cards|battle)\//.test(n) && !/title_wide/.test(n) && !/[?&]t=/.test(n)));
+    ok(early.length === 0, "before the game starts, no card or backdrop is fetched but the title's (art loads lazily)");
+    const loads = await r.evaluate(async () => {
+      const m = await (await fetch("salt-road/art/manifest.json")).json(), files = [];
+      for (const c of Object.values(m.cards)) files.push(c.file, ...(c.file_hd ? [c.file_hd] : []));
+      for (const b of Object.values(m.backdrops)) files.push(...b.layers, ...(b.layers_hd || []));
+      if (m.title) files.push(m.title.file, m.title.file_hd);
+      const bad = []; await Promise.all(files.map(f => new Promise(res => { const im = new Image(); im.onload = () => { if (!im.naturalWidth) bad.push(f); res(); }; im.onerror = () => { bad.push(f); res(); }; im.src = "salt-road/art/" + f; })));
+      return { n: files.length, bad };
+    });
+    ok(loads.n > 100 && !loads.bad.length, `every listed picture loads (${loads.n} files${loads.bad.length ? "; broken: " + loads.bad.join(", ") : ""})`);
+    await r.start(); await r.evaluate(() => window.__saltRoad.cineTest("butcher")); await r.waitForTimeout(2500);
+    const mp = await r.evaluate(() => window.__saltRoad.morePics());
+    ok(mp.cineArt === "ch2_well" && mp.cinePainted, "a boss entrance is played in front of the painting of its place");
+    await r.keyboard.press("Escape"); await r.waitForTimeout(300);
+    await r.evaluate(() => window.__saltRoad.cineTest("salt")); await r.waitForTimeout(2500);
+    ok((await r.evaluate(() => window.__saltRoad.morePics().cineArt)) === "cine_night", "a story cutscene has its own painting behind it");
+    await r.keyboard.press("Escape"); await r.waitForTimeout(300);
+    await noErrors(r); await r.done();
+    // a phone never downloads the 2560-wide files: cards, banners, battles and the title all use the standard ones
+    const ph = await open({ vp: { width: 390, height: 844 }, mobile: true, dpr: 3 }); await ph.waitForTimeout(800); await ph.start();
+    await ph.evaluate(() => window.__saltRoad.showCard("Chapter XII", "The Drowned King", "test")); await ph.waitForTimeout(1200); await ph.clear();
+    await ph.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "spire" })); await ph.waitForTimeout(2500);
+    const pb = await ph.evaluate(() => ({ big: window.__saltRoad.art().big, url: window.__saltRoad.art().url("ch12_king"), bd: window.__saltRoad.backdrops(), hd: performance.getEntriesByType("resource").map(e => e.name).filter(n => /\/hd\//.test(n)) }));
+    ok(!pb.big && /cards\/ch12_king\.webp/.test(pb.url) && pb.bd.shown === "spire" && !pb.bd.hd && pb.hd.length === 0, `a phone (390x844 at 3x) gets the standard pictures and never fetches an HD file${pb.hd.length ? " (fetched: " + pb.hd.join(", ") + ")" : ""}`);
+    await ph.evaluate(() => window.__saltRoad.flee()); await ph.waitForTimeout(300);
+    await noErrors(ph); await ph.done();
+    // parallax: the layers drift apart with motion allowed, and Settings > Effects: Light holds them still
+    const mo = await open({ motion: true }); await mo.start();
+    await mo.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "vault" })); await mo.waitForTimeout(2500);
+    const d1 = await mo.evaluate(() => window.__saltRoad.backdrops());
+    ok(d1.shown === "vault" && d1.layers > 1 && d1.drift, `the vault's ${d1.layers} layers drift apart in battle`);
+    await mo.evaluate(() => window.__saltRoad.flee()); await mo.waitForTimeout(300); await mo.clear();
+    await mo.keyboard.press("Escape"); await mo.click("#pauseMain [data-a=settings]"); await mo.waitForTimeout(300);
+    await mo.click('[data-set="effects"][data-v="light"]'); await mo.waitForTimeout(200); await mo.keyboard.press("Escape"); await mo.keyboard.press("Escape"); await mo.waitForTimeout(300);
+    await mo.evaluate(() => window.__saltRoad.battle(["jackal"], { area: "vault" })); await mo.waitForTimeout(1500);
+    const d2 = await mo.evaluate(() => window.__saltRoad.backdrops());
+    ok(d2.shown === "vault" && !d2.drift && d2.driftNow === 0, "with Effects: Light the layers hold still");
+    await mo.evaluate(() => window.__saltRoad.flee()); await mo.waitForTimeout(300);
+    await noErrors(mo); await mo.done();
   },
   async reading() {   // cutscene lines wait to be read, statuses say how long they last, the font setting
     const p = await open(); await p.start();

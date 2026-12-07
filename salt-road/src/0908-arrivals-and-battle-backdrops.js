@@ -32,25 +32,65 @@
   const BD = { list: {}, imgs: {} };
   const BD_AREA = { flats: "flats", oasis: "dunes", dunes: "dunes", coast: "coast", grove: "grove", spire: "spire", rime: "rime", deep: "deep", cistern: "cistern" };
   const bdOn = () => artOn() && SETTINGS.backdrops !== "off";
+  // Large or high-DPI screens get the 2560-wide layers where an area has them, drawn at screen resolution behind
+  // the pixel buffer; everything else (phones included) gets the 704-wide layers, drawn into the buffer as before.
+  // Only the set that is used is ever requested.
   function bdLayers(area) {
     const key = BD_AREA[area], m = key && BD.list[key]; if (!m || !m.layers || !m.layers.length) return null;
-    const imgs = BD.imgs[key] || (BD.imgs[key] = m.layers.map(f => { const im = new Image(); im.src = ART.base + f; return im; }));
-    return imgs.every(im => im.complete && im.naturalWidth) ? imgs : null;   // all of them or none, so a half-loaded scene never shows
+    const hd = artBig() && !!m.layers_hd && m.layers_hd.length === m.layers.length, id = key + (hd ? "@hd" : "");
+    const imgs = BD.imgs[id] || (BD.imgs[id] = (hd ? m.layers_hd : m.layers).map(f => { const im = new Image(); im.src = ART.base + f; return im; }));
+    if (!imgs.every(im => im.complete && im.naturalWidth)) return null;   // all of them or none, so a half-loaded scene never shows
+    imgs.hd = hd; return imgs;
   }
+  // a gentle drift apart for depth; none with reduced motion or with Settings > Effects: Light
+  const bdDriftOn = () => !REDUCED && SETTINGS.effects !== "light";
+  const bdDrift = depth => bdDriftOn() ? Math.sin(time * 0.09) * 12 * depth : 0;
   const BD_GROUND = 114, BD_W = 352, BD_H = 120;
+  let bdHi = null, bdDriftMax = 0;
   function drawBackdrop(g2, area) {
     const L = bdOn() && bdLayers(area); if (!L) return false;
-    const smooth = g2.imageSmoothingEnabled; g2.imageSmoothingEnabled = true;
-    L.forEach((im, i) => {
-      const depth = L.length > 1 ? i / (L.length - 1) : 0.5, drift = REDUCED ? 0 : Math.sin(time * 0.09) * 12 * depth;
-      g2.drawImage(im, Math.round(-16 + drift), BD_GROUND - BD_H, BD_W, BD_H);
-    });
-    g2.imageSmoothingEnabled = smooth;
+    bdDriftMax = 0;
+    const at = L.map((im, i) => { const depth = L.length > 1 ? i / (L.length - 1) : 0.5, d = bdDrift(depth); bdDriftMax = Math.max(bdDriftMax, Math.abs(d)); return -16 + d; });
+    if (L.hd) {   // leave a hole in the buffer; the layers go onto the screen canvas under it (see renderBattle below)
+      const tr = g2.getTransform(); g2.clearRect(-16, BD_GROUND - BD_H, BD_W, BD_H); bdHi = { L, at, dx: tr.e, dy: tr.f };
+    } else {
+      const smooth = g2.imageSmoothingEnabled; g2.imageSmoothingEnabled = true;
+      L.forEach((im, i) => g2.drawImage(im, Math.round(at[i]), BD_GROUND - BD_H, BD_W, BD_H));
+      g2.imageSmoothingEnabled = smooth;
+    }
     const fade = g2.createLinearGradient(0, BD_GROUND - 16, 0, BD_GROUND + 2);   // settle the painting onto the drawn ground
     fade.addColorStop(0, "rgba(10,8,22,0)"); fade.addColorStop(1, "rgba(10,8,22,.45)");
     g2.fillStyle = fade; g2.fillRect(-10, BD_GROUND - 16, VIEW_W + 20, 18);
     return true;
   }
+  // Something to draw under the pixel buffer this frame (the HD backdrop, or a cutscene's painting in 0909): it goes on
+  // the screen canvas just before the buffer, in the same rectangle (inset above a covering panel, see 0820).
+  let underBuf = null;
+  const _drawImageUnder = ctx.drawImage;
+  ctx.drawImage = function (img, ...a) {
+    if (img === buf && underBuf && (a.length === 4 || a.length === 8)) {
+      const u = underBuf, d0 = a.length === 4 ? a : a.slice(4);
+      underBuf = null;
+      if (d0[0] === 0 && d0[1] === 0 && d0[2] === canvas.width && d0[3] === canvas.height) {
+        let d = [0, 0, canvas.width, canvas.height];
+        if (VP.inset) { ctx.fillStyle = "#0b0916"; ctx.fillRect(0, 0, canvas.width, canvas.height); d = [VP.ox, VP.oy, VIEW_W * VP.k, VIEW_H * VP.k]; }
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+        ctx.beginPath(); ctx.rect(...d); ctx.clip(); u(...d); ctx.restore();
+        return a.length === 4 ? _drawImageUnder.call(ctx, img, ...d) : _drawImageUnder.call(ctx, img, a[0], a[1], a[2], a[3], ...d);
+      }
+    }
+    return _drawImageUnder.call(ctx, img, ...a);
+  };
+  const _renderBattleBd = renderBattle;
+  renderBattle = function () {
+    bdHi = null; _renderBattleBd();
+    if (!bdHi) return;
+    const { L, at, dx, dy } = bdHi;
+    underBuf = (x, y, w, h) => {
+      const k = w / VIEW_W; ctx.fillStyle = "#0a0816"; ctx.fillRect(x, y, w, h);
+      L.forEach((im, i) => ctx.drawImage(im, x + (at[i] + dx) * k, y + (BD_GROUND - BD_H + dy) * k, BD_W * k, BD_H * k));
+    };
+  };
   let bdShown = null;
   const _battleSkyFxBd = battleSkyFx;
   battleSkyFx = function (g2, area) { bdShown = drawBackdrop(g2, area) ? BD_AREA[area] : null; _battleSkyFxBd(g2, area); };
@@ -72,7 +112,8 @@
     if (focusKey === "backdrops") { const f = panel.querySelector('[data-set="backdrops"].on'); if (f) f.focus({ preventScroll: true }); }
   };
   setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), {
-    backdrops: () => ({ list: Object.keys(BD.list), shown: bdShown, loaded: Object.keys(BD.imgs).filter(k => BD.imgs[k].every(im => im.complete && im.naturalWidth)) }),
+    backdrops: () => ({ list: Object.keys(BD.list), shown: bdShown, hd: !!bdHi, drift: bdDriftOn(), driftNow: bdDriftMax, layers: bdShown && BD.list[bdShown] ? BD.list[bdShown].layers.length : 0,
+      loaded: Object.keys(BD.imgs).filter(k => BD.imgs[k].every(im => im.complete && im.naturalWidth)).map(k => k.replace("@hd", "")) }),
     arrival: () => ({ art: $("banner").dataset.art || null, cls: $("banner").classList.contains("art") }),
     arrivalKey: name => ARRIVAL_ART[name] || null,
   }), 0);
