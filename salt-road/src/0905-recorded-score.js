@@ -12,13 +12,35 @@
   const REGION_REC = { rime: "region_rime", weir: "region_weir", cistern: "region_cistern" };
   const BOSS_REC = { isolde: "boss_isolde", merrow: "boss_merrow", vane: "boss_vane", hart: "boss_hidden", silt: "boss_hidden", firstclerk: "boss_hidden" };
   const NIGHT_OVER = new Set(["flats", "coast", "marsh", "grove", "village", "oru"]);
+  // so the same few recordings do not come round every time: each ordinary fight and boss draws one of several,
+  // the towns have tunes of their own by day (Kessa two, taking turns visit by visit), each night picks one of three
+  // nocturnes, and the Dry Sea and the Bone Orchard have their own. Whatever the folder lacks is simply left out.
+  const BATTLE_POOL = ["battle", "battle_2", "battle_3", "battle_4", "battle_5"], BOSS_POOL = ["boss", "boss_2"], NIGHT_POOL = ["night", "night_2", "night_3"];
+  const TOWN_REC = { "Kessa": ["village", "town_kessa"], "Kelda": ["town_kelda"], "Lowwater": ["town_lowwater"], "The Lampkeepers' Alcove": ["town_alcove"], "Tamar's Rest": ["town_tamar"] };
+  const PLACE_REC = { "The Dry Sea": "region_drysea", "The Salt Pans": "region_drysea", "The Dune Sea": "region_drysea", "The Bone Orchard": "region_orchard" };
+  const recHave = list => list.filter(k => REC.music[k]);
+  const recPick = list => { const have = recHave(list); return have.length ? have[Math.floor(Math.random() * have.length)] : null; };
+  const placeName = (tx, ty) => { const r = REGIONS.find(r => tx >= r.x0 && tx <= r.x1 && ty >= r.y0 && ty <= r.y1); return r ? r.name : ""; };
+  const RecVar = { place: null, visits: {}, night: false, nightKey: null };
   const recSpecific = k => {
     if (mode === "title" && REC.music.title) return "title";
-    if (battle) { const id = battle.opts && battle.opts.boss; return id && (k === "boss" || k === "battle") && REC.music[BOSS_REC[id]] ? BOSS_REC[id] : null; }
-    if (!G || /^cine_|^ending$|^final$/.test(k)) return null;
-    const reg = regionOf(Math.floor(G.px / TILE), Math.floor(G.py / TILE));
-    if (REGION_REC[reg] && REC.music[REGION_REC[reg]] && k !== "boss" && k !== "battle") return REGION_REC[reg];
-    if (NIGHT_OVER.has(k) && REC.music.night && typeof isNight === "function" && isNight()) return "night";
+    if (battle) {
+      const id = battle.opts && battle.opts.boss;
+      if (id && (k === "boss" || k === "battle") && REC.music[BOSS_REC[id]]) return BOSS_REC[id];
+      if (k !== "battle" && k !== "boss") return null;
+      if (!battle.recPick || battle.recPick.k !== k) battle.recPick = { k, rec: recPick(k === "boss" ? BOSS_POOL : BATTLE_POOL) };   // one draw per fight
+      return battle.recPick.rec;
+    }
+    if (!G || /^cine_|^ending$|^final$/.test(k) || k === "boss" || k === "battle") return null;
+    const tx = Math.floor(G.px / TILE), ty = Math.floor(G.py / TILE), place = placeName(tx, ty), night = typeof isNight === "function" && isNight();
+    if (place !== RecVar.place) { RecVar.place = place; if (TOWN_REC[place]) RecVar.visits[place] = (RecVar.visits[place] || 0) + 1; }
+    if (night !== RecVar.night) { RecVar.night = night; RecVar.nightKey = night ? recPick(NIGHT_POOL) : null; }
+    const town = TOWN_REC[place] && recHave(TOWN_REC[place]);
+    if (town && town.length && !night && (k === "village" || k === "oru")) return town[(RecVar.visits[place] - 1) % town.length];
+    const reg = regionOf(tx, ty);
+    if (REGION_REC[reg] && REC.music[REGION_REC[reg]]) return REGION_REC[reg];
+    if (NIGHT_OVER.has(k) && night && RecVar.nightKey) return RecVar.nightKey;
+    if (PLACE_REC[place] && REC.music[PLACE_REC[place]]) return PLACE_REC[place];
     return null;
   };
   const recKey = name => {
@@ -100,6 +122,9 @@
   // recorded sound effects: each of the game's sounds can have a recording; the rest stay synthesised
   const SFX_OF = { hit: ["sword-hit", "hit"], crit: ["critical-hit", "heavy-hit"], heal: ["heal"], click: ["menu-move", "click"], miss: ["miss", "whoosh"], step: ["footstep-1", "footstep-2"],
     item: ["item-pickup", "coin"], bleed: ["debuff"], dash: ["whoosh"], guard: ["guard", "block"], buff: ["buff"], magic: ["magic-cast", "magic"], levelup: ["level-up"], death: ["enemy-death"], door: ["door"], chest: ["chest-open"], back: ["menu-back"], confirm: ["menu-confirm"] };
+  // some recordings have takes of their own, picked at random so a long fight does not ring the same blade every swing
+  const SFX_ALT = { "sword-hit": ["sword-hit-2", "sword-hit-3"], "footstep-1": ["footstep-3", "footstep-5"], "footstep-2": ["footstep-4", "footstep-6"], door: ["door-2"], "chest-open": ["chest-open-2"], coin: ["coin-2"] };
+  SFX_OF.boss = ["boss-roar"];
   const sfxRecOn = () => REC.ready && SETTINGS.sfxStyle !== "synth";
   function recBuf(name) {
     if (RecPlay.bufs[name] || RecPlay.loading[name] || !REC.sfx[name] || !Music.ctx) return RecPlay.bufs[name] || null;
@@ -113,7 +138,9 @@
     if (sfxRecOn()) {
       const names = (SFX_OF[kind] || []).filter(n => REC.sfx[n]);
       if (names.length) {
-        const n = names.length > 1 && kind === "step" ? names[Math.floor(Math.random() * names.length)] : names[0], buf = recBuf(n);
+        const first = names.length > 1 && kind === "step" ? names[Math.floor(Math.random() * names.length)] : names[0];
+        const alts = (SFX_ALT[first] || []).filter(a => REC.sfx[a] && RecPlay.bufs[a]), n = alts.length && Math.random() < alts.length / (alts.length + 1) ? alts[Math.floor(Math.random() * alts.length)] : first;
+        const buf = recBuf(n) || recBuf(first);
         if (buf) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buf; g.gain.value = REC_SFX_GAIN; s.connect(g); g.connect(this.sfx); s.start(); return; }
       }
     }
@@ -182,4 +209,4 @@
     if (!recOn() || recPreview || !Music.ctx || !Music.wanted) return;
     const k = recKey(Music.wanted); if (k && k !== RecPlay.cur) { Music.track = null; Music.play(Music.wanted); }
   }, 1500);
-  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), { recSeekEnd: secs => { const e = RecPlay.els[RecPlay.cur]; if (!e) return null; const a = e.pair[e.i].a; if (!a.duration || !isFinite(a.duration)) return null; a.currentTime = Math.max(0, a.duration - secs); return e.i; }, recPass: () => { const e = RecPlay.els[RecPlay.cur]; return e ? e.i : null; }, recorded: () => ({ ready: REC.ready, music: Object.keys(REC.music), sfx: Object.keys(REC.sfx).filter(k => REC.sfx[k]), playing: RecPlay.cur, style: SETTINGS.musicStyle }) }), 0);
+  setTimeout(() => Object.assign(window.__saltRoad || (window.__saltRoad = {}), { recSeekEnd: secs => { const e = RecPlay.els[RecPlay.cur]; if (!e) return null; const a = e.pair[e.i].a; if (!a.duration || !isFinite(a.duration)) return null; a.currentTime = Math.max(0, a.duration - secs); return e.i; }, recPass: () => { const e = RecPlay.els[RecPlay.cur]; return e ? e.i : null; }, recKeyFor: name => recKey(name), recorded: () => ({ ready: REC.ready, music: Object.keys(REC.music), sfx: Object.keys(REC.sfx).filter(k => REC.sfx[k]), playing: RecPlay.cur, style: SETTINGS.musicStyle }) }), 0);
